@@ -1,10 +1,10 @@
-import { Card, Center, Group, Loader, SegmentedControl, SimpleGrid, Stack, Switch, Text } from '@mantine/core';
+import { Card, Center, Group, Loader, SegmentedControl, SimpleGrid, Stack, Switch, Table, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { get } from '../../lib/api';
-import { eur, num } from '../../lib/format';
+import { eur, num, shortWeek, usage } from '../../lib/format';
 import { type MonthSlot, monthAxisLabels, periodStarts } from '../../lib/monthAxis';
 import { type ChartGranularity, getChartGranularity, setChartGranularity } from '../../lib/prefs';
 import type { Meter, SeriesBucket } from '../../lib/types';
@@ -55,8 +55,7 @@ export function ChartTab({ meter }: { meter: Meter }) {
     row['Vorjahr'] = showCost ? null : b.previousYearTotal;
     return row;
   });
-  const unit = showCost ? '€' : meter.unit;
-  const fmt = (v: number) => `${num(v, showCost ? 2 : 1)} ${unit}`;
+  const fmt = (v: number) => (showCost ? `${num(v, 2)} €` : usage(v, meter.unit));
 
   const withData = buckets.filter((b) => b.total !== null);
   const total = withData.reduce((s, b) => s + (b.total ?? 0), 0);
@@ -83,8 +82,8 @@ export function ChartTab({ meter }: { meter: Meter }) {
       </Group>
 
       <SimpleGrid cols={{ base: 1, xs: 3 }}>
-        <Stat label="Verbrauch im Zeitraum" value={`${num(total, 0)} ${meter.unit}`} />
-        <Stat label="Ø pro Tag" value={`${num(perDay, 2)} ${meter.unit}`} />
+        <Stat label="Verbrauch im Zeitraum" value={usage(total, meter.unit, 0)} />
+        <Stat label="Ø pro Tag" value={usage(perDay, meter.unit, 2)} />
         <Stat label="Kosten im Zeitraum" value={hasCost ? eur(costTotal) : '–'} />
       </SimpleGrid>
 
@@ -111,7 +110,7 @@ export function ChartTab({ meter }: { meter: Meter }) {
                 interval={granularity === 'month' ? 0 : 'preserveStartEnd'}
                 minTickGap={8}
                 // Tage: Jahreszahl auf der Achse weglassen (steht im Tooltip)
-                tickFormatter={(v: string) => (granularity === 'day' ? v.replace(/\d{4}/, '') : v)}
+                tickFormatter={(v: string) => (granularity === 'day' ? v.replace(/\d{4}/, '') : granularity === 'week' ? shortWeek(v) : v)}
               />
               <YAxis
                 tick={{ fontSize: 12, fill: 'var(--mantine-color-dimmed)' }}
@@ -176,7 +175,53 @@ export function ChartTab({ meter }: { meter: Meter }) {
           </Text>
         )}
       </Card>
+
+      {buckets.length > 0 && <RecentTable buckets={buckets} meter={meter} granularity={granularity} hasCost={hasCost} />}
     </Stack>
+  );
+}
+
+const UNIT_NAME: Record<ChartGranularity, string> = {
+  day: 'Tage',
+  week: 'Wochen',
+  month: 'Monate',
+  year: 'Jahre',
+  billing: 'Abrechnungsjahre',
+};
+
+/** Verbrauch und Kosten der letzten 10 Einheiten der gewählten Einteilung (Tage, Wochen, …), neueste oben. */
+function RecentTable({ buckets, meter, granularity, hasCost }: { buckets: SeriesBucket[]; meter: Meter; granularity: ChartGranularity; hasCost: boolean }) {
+  const rows = buckets.slice(-10).reverse();
+  return (
+    <Card withBorder padding="sm">
+      <Text fw={600} mb="xs">
+        Letzte {rows.length} {UNIT_NAME[granularity]}
+      </Text>
+      <Table horizontalSpacing="sm" verticalSpacing={4} className="tabular">
+        <Table.Thead>
+          <Table.Tr>
+            <Table.Th>Zeitraum</Table.Th>
+            <Table.Th ta="right">Verbrauch</Table.Th>
+            {hasCost && <Table.Th ta="right">Kosten</Table.Th>}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map((b) => {
+            const est = Object.values(b.registers).some((r) => r.estimated || (r.partial && !b.current));
+            return (
+              <Table.Tr key={b.label}>
+                <Table.Td>
+                  {b.label}
+                  {b.current && <Text span size="xs" c="dimmed"> (laufend)</Text>}
+                </Table.Td>
+                <Table.Td ta="right">{b.total === null ? '–' : `${est ? '≈ ' : ''}${usage(b.total, meter.unit, 2)}`}</Table.Td>
+                {hasCost && <Table.Td ta="right">{eur(b.cost)}</Table.Td>}
+              </Table.Tr>
+            );
+          })}
+        </Table.Tbody>
+      </Table>
+    </Card>
   );
 }
 

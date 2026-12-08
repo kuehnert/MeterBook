@@ -57,7 +57,7 @@ private fun niceStep(raw: Double): Double {
 
 private fun shortLabel(label: String, granularity: String): String = when (granularity) {
     "day" -> label.substringBeforeLast('.').let { "$it." } // 06.11.2026 → 06.11.
-    "week" -> label.substringBefore('/') // KW 45/2026 → KW 45
+    "week" -> shortWeek(label) // KW 45/2026 (02.11.2026) → KW 45 (02.11.)
     else -> label
 }
 
@@ -131,9 +131,9 @@ fun ConsumptionChart(buckets: List<SeriesBucket>, meter: Meter?, granularity: St
         shown?.let { b ->
             val est = b.registers.values.any { it.estimated || (it.partial && !b.current) }
             val main = if (b.current) {
-                "bisher ${num(b.total ?: 0.0, decimals)} · Prognose ${num(b.forecastTotal, decimals)} $unit"
+                "bisher ${usage(b.total ?: 0.0, unit, decimals)} · Prognose ${usage(b.forecastTotal, unit, decimals)}"
             } else {
-                (if (est) "≈ " else "") + "${num(b.total, decimals)} $unit" +
+                (if (est) "≈ " else "") + usage(b.total, unit, decimals) +
                     if ((meter?.registers?.size ?: 0) > 1) {
                         meter!!.registers.joinToString(" · ", " (", ")") { r -> "${r.name} ${num(b.registers[r.id]?.value, decimals)}" }
                     } else ""
@@ -141,7 +141,7 @@ fun ConsumptionChart(buckets: List<SeriesBucket>, meter: Meter?, granularity: St
             Text(b.label + (if (selected == null && b.current) " (laufend)" else ""), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(main, style = MaterialTheme.typography.titleSmall)
             Text(
-                b.previousYearTotal?.let { "Vorjahr ${num(it, decimals)} $unit" } ?: " ",
+                b.previousYearTotal?.let { "Vorjahr ${usage(it, unit, decimals)}" } ?: " ",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

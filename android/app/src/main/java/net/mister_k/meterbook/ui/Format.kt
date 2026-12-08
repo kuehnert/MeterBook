@@ -27,6 +27,18 @@ fun num(v: Double?, digits: Int = 1): String {
     return f.format(v)
 }
 
+/** Sehr kleine m³-Mengen (unter 0,1, z. B. 0,03) werden in Litern angegeben („30 l“). */
+fun usage(v: Double?, unit: String, digits: Int = 1): String {
+    if (v == null) return "–"
+    if (unit.trim() == "m³" && v != 0.0 && kotlin.math.abs(v) < 0.1) return "${num(v * 1000, 0)} l"
+    return "${num(v, digits)} $unit"
+}
+
+private val WEEK_LABEL = Regex("^(KW \\d+)/\\d{4} \\((\\d{2}\\.\\d{2}\\.)\\d{4}\\)(\\*?)$")
+
+/** „KW 45/2026 (02.11.2026)“ → „KW 45 (02.11.)“ */
+fun shortWeek(label: String): String = WEEK_LABEL.replace(label, "$1 ($2)$3")
+
 fun eur(v: Double?): String = if (v == null) "–" else NumberFormat.getCurrencyInstance(DE).format(v)
 
 private val dateFmt = DateTimeFormatter.ofPattern("dd.MM.yyyy", DE)

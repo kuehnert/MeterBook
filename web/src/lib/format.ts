@@ -21,6 +21,16 @@ export function num(n: number | null | undefined, digits = 1): string {
   return n.toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
+/** Unterhalb dieser Menge (in m³) wird in Litern angegeben. */
+const LITER_BELOW_M3 = 0.1;
+
+/** Verbrauchsmenge mit Einheit; sehr kleine m³-Werte (z. B. 0,03) erscheinen als Liter („30 l“). */
+export function usage(n: number | null | undefined, unit: string, digits = 1): string {
+  if (n === null || n === undefined || Number.isNaN(n)) return '–';
+  if (unit.trim() === 'm³' && n !== 0 && Math.abs(n) < LITER_BELOW_M3) return `${num(n * 1000, 0)} l`;
+  return `${num(n, digits)} ${unit}`;
+}
+
 export function eur(n: number | null | undefined): string {
   if (n === null || n === undefined) return '–';
   return n.toLocaleString('de-DE', { style: 'currency', currency: 'EUR' });
@@ -71,6 +81,11 @@ export function dateTime(s: string | Date | null | undefined): string {
 /** Letzter Tag einer Periode, deren Ende exklusiv angegeben ist. */
 export function lastDay(endExclusive: string): string {
   return date(new Date(new Date(endExclusive).getTime() - 86_400_000));
+}
+
+/** Kalenderwoche kürzen: „KW 45/2026 (02.11.2026)“ → „KW 45 (02.11.)“ */
+export function shortWeek(label: string): string {
+  return label.replace(/^(KW \d+)\/\d{4} \((\d{2}\.\d{2}\.)\d{4}\)(\*?)$/, '$1 ($2)$3');
 }
 
 export function daysAgo(n: number | null): string {

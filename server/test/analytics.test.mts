@@ -69,7 +69,7 @@ test('Abrechnungsperiode beginnt im Juli', () => {
   assert.equal(bucketLabel(t('2025-07-01T00:00'), 'billing'), '2025/26');
   assert.equal(bucketLabel(t('2025-01-01T00:00'), 'billing'), '2025');
   assert.equal(buckets(t('2024-08-01T00:00'), t('2026-08-01T00:00'), 'billing', b).length, 3);
-  assert.equal(bucketLabel(t('2026-10-19T00:00'), 'week'), 'KW 43/2026');
+  assert.equal(bucketLabel(t('2026-10-19T00:00'), 'week'), 'KW 43/2026 (19.10.2026)');
 });
 
 test('Kosten mit Tarifwechsel', () => {

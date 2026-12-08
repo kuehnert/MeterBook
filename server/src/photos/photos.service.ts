@@ -8,6 +8,7 @@ import { config } from '../config';
 import { MetersService } from '../meters/meters.service';
 import { PrismaService } from '../prisma.service';
 import { ReadingsService, RegisterWarnings } from '../readings/readings.service';
+import { canAutoAccept } from './auto-accept';
 import { Box, boxInCrop, cropFraction, cropPixels } from './crop';
 import { OcrMeterInput, OcrResult, OcrService } from './ocr.service';
 import { TakenAtSource, resolveTakenAt } from './taken-at';
@@ -212,12 +213,38 @@ export class PhotosService implements OnApplicationBootstrap {
         ? [await this.meters.find(photo.userId, photo.meterId)]
         : await Promise.all((await this.meters.list(photo.userId)).map((m) => this.meters.find(photo.userId, m.id)));
       const full = await readFile(this.file(photo.userId, photoId, 'full'));
-      await this.recognize(photo.userId, photoId, full, photo.takenAt, candidates);
+      const res = await this.recognize(photo.userId, photoId, full, photo.takenAt, candidates);
+      await this.autoAccept(photo, res);
     } catch (e) {
       this.log.warn(`Erkennung im Hintergrund fehlgeschlagen: ${e instanceof Error ? e.message : e}`);
       await this.prisma.photo
         .update({ where: { id: photoId }, data: { ocrStatus: 'FAILED', ocrResult: JSON.stringify({ error: 'Erkennung fehlgeschlagen' }) } })
         .catch(() => {});
+    }
+  }
+
+  /** Sehr sicher erkannte Werte (ab 95 %) werden ohne Rückfrage als Ablesung gespeichert. */
+  private async autoAccept(photo: Photo, res: Awaited<ReturnType<PhotosService['recognize']>>) {
+    if (!res.ocr || !res.meterId) return;
+    try {
+      const meter = await this.meters.find(photo.userId, res.meterId);
+      if (!canAutoAccept(res.ocr, meter.registers.map((r) => r.id), res.warnings)) return;
+      const values = meter.registers.map((r) => {
+        const o = res.ocr!.registers.find((x) => x.registerId === r.id)!;
+        return { registerId: r.id, value: o.value!, ocrValue: o.value!, ocrConfidence: o.confidence };
+      });
+      await this.readings.save(photo.userId, meter.id, {
+        readAt: photo.takenAt.toISOString(),
+        photoId: photo.id,
+        source: 'PHOTO',
+        note: 'Automatisch übernommen',
+        values,
+      });
+      await this.cropToDigits(photo.id).catch(() => false);
+      this.log.log(`Ablesung für ${meter.name} automatisch übernommen (Sicherheit ≥ 95 %)`);
+    } catch (e) {
+      // Bleibt im Eingang und wird dort von Hand geprüft
+      this.log.warn(`Automatische Übernahme nicht möglich: ${e instanceof Error ? e.message : e}`);
     }
   }
 
