@@ -245,7 +245,9 @@ export function bucketLabel(start: number, g: Granularity): string {
       return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
     case 'week': {
       const w = isoWeek(start);
-      return `KW ${w.week}/${w.year}`;
+      // Hinter der Kalenderwoche steht das Datum ihres Montags
+      const monday = new Date(bucketStart(start, 'week'));
+      return `KW ${w.week}/${w.year} (${pad(monday.getDate())}.${pad(monday.getMonth() + 1)}.${monday.getFullYear()})`;
     }
     case 'month':
       return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`;

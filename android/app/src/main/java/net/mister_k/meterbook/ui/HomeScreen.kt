@@ -195,7 +195,7 @@ private fun Banner(icon: androidx.compose.ui.graphics.vector.ImageVector, text: 
 }
 
 /** Verbrauch je nach Größe mit sinnvollen Nachkommastellen (Wasser in m³ braucht mehr) */
-private fun amount(v: Double): String = num(v, if (v < 1) 2 else if (v < 100) 1 else 0)
+private fun amount(v: Double, unit: String): String = usage(v, unit, if (v < 1) 2 else if (v < 100) 1 else 0)
 
 private val RECENT_SHORT = mapOf("Woche" to "Woche", "Monat" to "Monat", "Vierteljahr" to "Quartal", "Jahr" to "Jahr")
 
@@ -246,9 +246,8 @@ private fun MeterCard(o: Overview, onCapture: () -> Unit, onOpen: () -> Unit) {
                             Text(
                                 buildAnnotatedString {
                                     withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) {
-                                        append((if (r.estimated) "≈" else "") + amount(r.total!!))
+                                        append((if (r.estimated) "≈" else "") + amount(r.total!!, m.unit))
                                     }
-                                    withStyle(SpanStyle(fontSize = MaterialTheme.typography.labelSmall.fontSize, color = muted)) { append(" ${m.unit}") }
                                 },
                                 style = MaterialTheme.typography.titleSmall,
                                 maxLines = 1,
@@ -262,9 +261,9 @@ private fun MeterCard(o: Overview, onCapture: () -> Unit, onOpen: () -> Unit) {
                 // Kleine Tabelle: Bezeichnung | Verbrauch | Kosten – Zahlen rechtsbündig untereinander
                 val hasCost = p.cost != null || p.forecastCost != null
                 Column(Modifier.padding(top = 6.dp, end = 8.dp)) {
-                    PeriodRow("${p.label} bisher", "${amount(p.total)} ${m.unit}", p.cost?.let { eur(it.total) }, hasCost, bold = false)
+                    PeriodRow("${p.label} bisher", amount(p.total, m.unit), p.cost?.let { eur(it.total) }, hasCost, bold = false)
                     p.forecastTotal?.let {
-                        PeriodRow("Prognose bis ${lastDay(p.end)}", "${amount(it)} ${m.unit}", p.forecastCost?.let { c -> eur(c) }, hasCost, bold = true)
+                        PeriodRow("Prognose bis ${lastDay(p.end)}", amount(it, m.unit), p.forecastCost?.let { c -> eur(c) }, hasCost, bold = true)
                     }
                 }
             }

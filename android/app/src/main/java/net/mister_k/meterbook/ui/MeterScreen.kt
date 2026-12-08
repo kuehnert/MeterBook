@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -38,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import net.mister_k.meterbook.MeterBookApp
 import net.mister_k.meterbook.data.Meter
@@ -120,6 +122,7 @@ fun MeterScreen(app: MeterBookApp, meterId: String, onBack: () -> Unit, onCaptur
                     }
                 }
             }
+            if (buckets.isNotEmpty()) item { RecentTable(buckets.takeLast(10).reversed(), meter, options.firstOrNull { it.first == granularity }?.second ?: "") }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
                     Text("Letzte Ablesungen", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
@@ -158,4 +161,30 @@ fun MeterScreen(app: MeterBookApp, meterId: String, onBack: () -> Unit, onCaptur
         }
     }
     photo?.let { RemotePhotoDialog(app, it) { photo = null } }
+}
+
+/** Verbrauch und Kosten der letzten 10 Einheiten (Tage, Wochen, …), neueste oben */
+@Composable
+private fun RecentTable(rows: List<SeriesBucket>, meter: Meter?, unitName: String) {
+    val unit = meter?.unit ?: ""
+    val hasCost = rows.any { it.cost != null }
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    Card {
+        Column(Modifier.padding(12.dp)) {
+            Text("Letzte ${rows.size} $unitName", style = MaterialTheme.typography.titleMedium)
+            rows.forEach { b ->
+                val est = b.registers.values.any { it.estimated || (it.partial && !b.current) }
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(b.label + if (b.current) " (laufend)" else "", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.weight(1f))
+                    Text(
+                        if (b.total == null) "–" else (if (est) "≈ " else "") + usage(b.total, unit, 2),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                    if (hasCost) Text(eur(b.cost), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 12.dp).width(72.dp), textAlign = TextAlign.End)
+                }
+                HorizontalDivider(Modifier.padding(top = 6.dp))
+            }
+        }
+    }
 }

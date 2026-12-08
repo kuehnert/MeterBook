@@ -8,7 +8,7 @@ import { ICON_COLOR, MediumIcon, iconOf } from '../components/MediumIcon';
 import { ReadingModal } from '../components/ReadingModal';
 import { ReminderAlert } from '../components/Reminder';
 import { get } from '../lib/api';
-import { date, daysAgo, eur, lastDay, num } from '../lib/format';
+import { date, daysAgo, eur, lastDay, num, usage } from '../lib/format';
 import type { Meter, Overview } from '../lib/types';
 
 export function DashboardPage() {
@@ -121,7 +121,7 @@ function MeterCard({ o, onCapture }: { o: Overview; onCapture: () => void }) {
           <Group justify="space-between">
             <Text size="sm">Bisher</Text>
             <Text size="sm" className="tabular">
-              {num(p.total, 0)} {m.unit}
+              {usage(p.total, m.unit, 0)}
               {p.cost ? ` · ${eur(p.cost.total)}` : ''}
             </Text>
           </Group>
@@ -129,7 +129,7 @@ function MeterCard({ o, onCapture }: { o: Overview; onCapture: () => void }) {
             <Group justify="space-between">
               <Text size="sm">Hochrechnung</Text>
               <Text size="sm" fw={600} className="tabular">
-                {num(p.forecastTotal, 0)} {m.unit}
+                {usage(p.forecastTotal, m.unit, 0)}
                 {p.forecastCost !== null ? ` · ${eur(p.forecastCost)}` : ''}
               </Text>
             </Group>
@@ -140,7 +140,7 @@ function MeterCard({ o, onCapture }: { o: Overview; onCapture: () => void }) {
                 Vorperiode {o.previousPeriod.label}
               </Text>
               <Text size="sm" c="dimmed" className="tabular">
-                {num(o.previousPeriod.total, 0)} {m.unit}
+                {usage(o.previousPeriod.total, m.unit, 0)}
                 {o.previousPeriod.cost ? ` · ${eur(o.previousPeriod.cost.total)}` : ''}
               </Text>
             </Group>
@@ -195,8 +195,8 @@ function MeterCard({ o, onCapture }: { o: Overview; onCapture: () => void }) {
 }
 
 /** Verbrauch je nach Größe mit sinnvollen Nachkommastellen (Wasser in m³ braucht mehr) */
-function amount(v: number): string {
-  return num(v, v < 1 ? 2 : v < 100 ? 1 : 0);
+function amount(v: number, unit: string): string {
+  return usage(v, unit, v < 1 ? 2 : v < 100 ? 1 : 0);
 }
 
 const RECENT_LABEL: Record<string, string> = {
@@ -223,7 +223,7 @@ function RecentBlock({ o }: { o: Overview }) {
             </Text>
             <Text fw={600} size="lg" className="tabular" title={r.estimated ? 'geschätzt – Ablesungen liegen weit auseinander' : undefined}>
               {r.estimated ? '≈ ' : ''}
-              {amount(r.total!)} <Text span size="sm" c="dimmed">{o.meter.unit}</Text>
+              {amount(r.total!, o.meter.unit)}
             </Text>
           </div>
         ))}
