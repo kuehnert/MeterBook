@@ -1,9 +1,12 @@
 name: Android-App
 
-# Version: 2026-11-21
+# Version: 2026-12-22
 # Releases: Git-Tag vX.Y.Z (siehe scripts/release.mjs) → signierte APK, als Artefakt und im
 # App-Store store.kuehnert.online/meterbook, aus dem kuehnert.online/meterbook den Download anbietet.
 # Von Hand (Run workflow) baut er die APK nur, ohne zu veröffentlichen.
+# Google Play: Derselbe Lauf baut auch das App Bundle (AAB, gleicher Schlüssel – Play App Signing mit dem
+# bestehenden Schlüssel) und lädt es beim Tag mit dem Secret PLAY_SERVICE_ACCOUNT_JSON in den internen Test;
+# ohne das Secret bleibt das Bundle nur als Artefakt.
 on:
   push:
     tags: ['v*']
@@ -24,6 +27,8 @@ jobs:
       METERBOOK_KEY_PASSWORD: ${{ secrets.METERBOOK_KEYSTORE_PASSWORD }}
       # Upload-Schlüssel für MeterBook im App-Store (von dessen Admin-Seite).
       APPSTORE_TOKEN: ${{ secrets.APPSTORE_TOKEN }}
+      # Dienstkonto der Play Console (JSON) für den Upload in den internen Test.
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
     steps:
       - uses: actions/checkout@v7
 
@@ -51,15 +56,27 @@ jobs:
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: APK bauen
+      - name: APK und App Bundle bauen
         working-directory: android
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          ./gradlew assembleRelease bundleRelease --no-daemon
+          version=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' app/build.gradle.kts)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          mkdir -p ../aab
+          cp app/build/outputs/bundle/release/app-release.aab "../aab/meterbook-$version.aab"
 
       - name: APK als Artefakt aufheben
         uses: actions/upload-artifact@v4
         with:
           name: MeterBook-apk
           path: apk/meterbook-*.apk
+          retention-days: 30
+
+      - name: App Bundle als Artefakt aufheben
+        uses: actions/upload-artifact@v4
+        with:
+          name: MeterBook-aab
+          path: aab/meterbook-*.aab
           retention-days: 30
 
       - name: Im App-Store veröffentlichen
@@ -73,3 +90,18 @@ jobs:
           curl -fsSL https://store.kuehnert.online/publish.mjs -o "$RUNNER_TEMP/publish.mjs"
           node "$RUNNER_TEMP/publish.mjs" publish --app meterbook --version "$version" \
             --file "apk:android:apk/meterbook-$version.apk"
+
+      - name: Google Play, interner Test
+        if: startsWith(github.ref, 'refs/tags/v') && env.PLAY_SERVICE_ACCOUNT_JSON != ''
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: net.mister_k.meterbook
+          releaseFiles: aab/meterbook-${{ env.VERSION }}.aab
+          releaseName: ${{ github.ref_name }}
+          track: internal
+          status: completed
+
+      - name: Hinweis, falls das Play-Dienstkonto fehlt
+        if: startsWith(github.ref, 'refs/tags/v') && env.PLAY_SERVICE_ACCOUNT_JSON == ''
+        run: echo "::warning::Secret PLAY_SERVICE_ACCOUNT_JSON fehlt – App Bundle gebaut, aber nicht in Google Play hochgeladen."

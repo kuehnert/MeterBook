@@ -181,6 +181,8 @@ Einmalig einrichten:
    gh secret set APPSTORE_TOKEN -R kuehnert/MeterBook
    ```
 
+**Google Play (interner Test):** Derselbe Lauf baut auch das App Bundle `meterbook-X.Y.Z.aab` (Artefakt **MeterBook-aab**) und lädt es beim Tag in den internen Test, sobald das Secret `PLAY_SERVICE_ACCOUNT_JSON` (Dienstkonto der Play Console als JSON) gesetzt ist. Beim ersten Release in der Play Console den bestehenden Schlüssel `meterbook-release.jks` als App-Signaturschlüssel hochladen (pepk), damit Play- und App-Store-Version sich gegenseitig ersetzen.
+
 Von Hand geht es auch: `./gradlew assembleRelease`, dann mit `APPSTORE_TOKEN` in der Umgebung
 
 ```sh
