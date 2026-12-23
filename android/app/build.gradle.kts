@@ -34,8 +34,8 @@ android {
         applicationId = "net.mister_k.meterbook"
         minSdk = 29
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.3.5"
+        versionCode = 15
+        versionName = "0.4.0"
     }
 
     signingConfigs {
