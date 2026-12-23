@@ -36,6 +36,8 @@ android {
         targetSdk = 36
         versionCode = 15
         versionName = "0.4.0"
+        // Updates kommen aus dem gemeinsamen App-Store; zum Testen: -PupdateStore=http://10.0.2.2:8099/meterbook
+        buildConfigField("String", "UPDATE_STORE", "\"${findProperty("updateStore") ?: "https://store.kuehnert.online/meterbook"}\"")
     }
 
     signingConfigs {
@@ -55,6 +57,8 @@ android {
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
             resValue("string", "app_name", "MeterBook Dev")
+            // Im App-Store liegt nur die echte App
+            buildConfigField("boolean", "SELF_UPDATE", "false")
         }
         release {
             isMinifyEnabled = true
@@ -62,6 +66,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             resValue("string", "app_name", "MeterBook")
+            buildConfigField("boolean", "SELF_UPDATE", "true")
         }
     }
     compileOptions {
@@ -96,6 +101,7 @@ dependencies {
     implementation(libs.security.crypto)
     implementation(libs.exifinterface)
     implementation(libs.coil.compose)
+    testImplementation(libs.junit)
     debugImplementation(libs.compose.ui.tooling)
 }
 

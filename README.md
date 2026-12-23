@@ -167,6 +167,8 @@ Die App gibt es zum Download auf [kuehnert.online/meterbook](https://kuehnert.on
 
 Gebaut, signiert und veröffentlicht wird sie bei GitHub: `node scripts/release.mjs X.Y.Z --push` setzt das Tag `vX.Y.Z`, und `.github/workflows/apk.yml` baut daraus die APK, hängt sie als Artefakt an und lädt sie mit dem `publish.mjs` des Stores hoch (gleichzeitig baut `docker.yml` das Server-Image). Von Hand gestartet (Run workflow) baut er nur.
 
+**Updates in der App:** Die App fragt höchstens einmal am Tag `latest.json`, lädt eine neuere APK im WLAN von selbst (über mobile Daten auf Knopfdruck), prüft Prüfsumme, Paketname, Signatur und Versionscode und installiert auf Knopfdruck unter *Einstellungen → Updates*. **MeterBook Dev** aktualisiert sich nicht. Version 0.4.0 und älter kennen das noch nicht, dort die neue APK einmal von Hand installieren.
+
 Einmalig einrichten:
 
 1. **Signaturschlüssel.** Alle Versionen müssen mit demselben Schlüssel signiert sein, sonst lehnt Android das Update ab. Er liegt außerhalb des Repos (`meterbook-release.jks` und `keystore.properties` mit Passwort); **gut aufbewahren**, ohne ihn gibt es nie wieder ein Update. Auf GitHub als Secrets:

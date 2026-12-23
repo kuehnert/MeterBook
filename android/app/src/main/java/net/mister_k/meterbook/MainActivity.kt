@@ -25,6 +25,7 @@ import net.mister_k.meterbook.ui.LoginScreen
 import net.mister_k.meterbook.ui.MeterScreen
 import net.mister_k.meterbook.ui.ReviewScreen
 import net.mister_k.meterbook.ui.SettingsScreen
+import net.mister_k.meterbook.ui.UpdatesScreen
 import net.mister_k.meterbook.ui.theme.MeterBookTheme
 
 class MainActivity : ComponentActivity() {
@@ -35,6 +36,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         openTarget.value = intent.getStringExtra(EXTRA_OPEN)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        (application as MeterBookApp).updater.maybeCheck()
     }
 
     companion object {
@@ -76,6 +82,7 @@ class MainActivity : ComponentActivity() {
                                 onOpenMeter = { nav.navigate("meter/$it") },
                                 onSettings = { nav.navigate("settings") },
                                 onOpenInbox = { nav.navigate("inbox") },
+                                onUpdates = { nav.navigate("updates") },
                             )
                         }
                         composable("meter/{id}") { entry ->
@@ -117,7 +124,10 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable("settings") {
-                            SettingsScreen(app, onBack = { nav.popBackStack() }, onAbout = { nav.navigate("about") })
+                            SettingsScreen(app, onBack = { nav.popBackStack() }, onAbout = { nav.navigate("about") }, onUpdates = { nav.navigate("updates") })
+                        }
+                        composable("updates") {
+                            UpdatesScreen(app, onBack = { nav.popBackStack() })
                         }
                         composable("about") {
                             AboutScreen(app, onBack = { nav.popBackStack() })

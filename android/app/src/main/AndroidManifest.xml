@@ -7,6 +7,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Updates aus dem App-Store: installieren (der Nutzer erlaubt es einmal), ab dem zweiten Mal ohne Rückfrage -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <application
         android:name=".MeterBookApp"
@@ -29,6 +32,9 @@
         </activity>
         <receiver
             android:name=".work.ReminderSkipReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".update.UpdateReceiver"
             android:exported="false" />
     </application>
 </manifest>
