@@ -15,6 +15,7 @@ export interface ImportSummary {
   exchangesCreated: number;
   tariffsCreated: number;
   advancesCreated: number;
+  absencesCreated: number;
 }
 
 export function summaryLines(s: ImportSummary): string[] {
@@ -26,6 +27,7 @@ export function summaryLines(s: ImportSummary): string[] {
     s.photosCreated && `${s.photosCreated} Fotos`,
     s.tariffsCreated && `${s.tariffsCreated} Tarife`,
     s.advancesCreated && `${s.advancesCreated} Abschläge`,
+    s.absencesCreated && `${s.absencesCreated} Abwesenheiten`,
     s.exchangesCreated && `${s.exchangesCreated} Gerätewechsel`,
   ].filter((x): x is string => !!x);
 }

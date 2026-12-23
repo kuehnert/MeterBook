@@ -1,13 +1,14 @@
 import { Card, Center, Group, Loader, SegmentedControl, SimpleGrid, Stack, Switch, Table, Text } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { useQuery } from '@tanstack/react-query';
+import dayjs from 'dayjs';
 import { useState } from 'react';
-import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { get } from '../../lib/api';
-import { eur, num, shortWeek, usage } from '../../lib/format';
+import { date, eur, lastDay, num, shortWeek, usage } from '../../lib/format';
 import { type MonthSlot, monthAxisLabels, periodStarts } from '../../lib/monthAxis';
-import { type ChartGranularity, getChartGranularity, setChartGranularity } from '../../lib/prefs';
-import type { Meter, SeriesBucket } from '../../lib/types';
+import { type ChartGranularity, DAY_RANGES, type DayRange, getChartGranularity, getDayRange, setChartGranularity, setDayRange } from '../../lib/prefs';
+import type { AbsenceSummary, Meter, SeriesBucket } from '../../lib/types';
 
 const HUES = ['blue', 'teal', 'grape', 'orange'];
 /** Je Zählwerk eine Farbe; die übergeordnete Periode (Woche, Monat, Jahr) wechselt zwischen dunkel und hell. */
@@ -23,28 +24,37 @@ export function ChartTab({ meter }: { meter: Meter }) {
     setGranularityState(g as ChartGranularity);
     setChartGranularity(g as ChartGranularity);
   };
+  const [days, setDaysState] = useState<DayRange>(getDayRange);
+  const setDays = (v: string) => {
+    const d = Number(v) as DayRange;
+    setDaysState(d);
+    setDayRange(d);
+  };
   const [showCost, setShowCost] = useState(false);
   // Auf dem Handy passen fünf Einteilungen nur mit kurzen Namen in eine Zeile
   const narrow = useMediaQuery('(max-width: 30em)');
   const q = useQuery({
-    queryKey: ['series', meter.id, granularity],
-    queryFn: () => get<{ buckets: SeriesBucket[] }>(`/stats/meters/${meter.id}/series?granularity=${granularity}`),
+    queryKey: ['series', meter.id, granularity, granularity === 'day' ? days : null],
+    queryFn: () => {
+      const from = granularity === 'day' ? `&from=${encodeURIComponent(dayjs().startOf('day').subtract(days - 1, 'day').toISOString())}` : '';
+      return get<{ buckets: SeriesBucket[]; absence: AbsenceSummary | null }>(`/stats/meters/${meter.id}/series?granularity=${granularity}${from}`);
+    },
   });
   const buckets = q.data?.buckets ?? [];
-  const anyEstimated = buckets.some((b) => Object.values(b.registers).some((r) => r.estimated || (r.partial && !b.current)));
+  const anyEstimated = buckets.some((b) => Object.values(b.registers).some((r) => r.estimated || (r.partial && !b.open)));
   const hasCost = buckets.some((b) => b.cost !== null);
 
-  const hasCurrent = buckets.some((b) => b.current);
+  const hasOpen = buckets.some((b) => b.open);
+  const away = awayRuns(buckets);
+  const absence = away.length > 0 ? q.data?.absence : null;
 
   const data = buckets.map((b) => {
-    // Die laufende Periode ist immer nur teilweise abgedeckt – dafür gibt es den grauen Prognose-Balken.
-    const est = Object.values(b.registers).some((r) => r.estimated || (r.partial && !b.current));
-    const row: Record<string, string | number | null> = { label: est ? `${b.label}*` : b.label, band: b.band };
+    const row: Record<string, string | number | null> = { label: axisLabel(b), band: b.band };
     const start = new Date(b.start);
     row.month = start.getMonth();
     row.period = b.period ?? String(start.getFullYear());
-    if (b.current) {
-      // Laufende Periode: bisheriger Verbrauch grau, darüber hell der Rest bis zur Prognose
+    if (b.open) {
+      // Noch nicht (ganz) abgelesen: bisheriger Verbrauch grau, darüber hell der Rest bis zur Prognose
       const soFar = (showCost ? b.cost : b.total) ?? 0;
       const forecast = showCost ? b.forecastCost : b.forecastTotal;
       row[SO_FAR] = soFar || null;
@@ -78,6 +88,14 @@ export function ChartTab({ meter }: { meter: Meter }) {
             { value: 'billing', label: narrow ? 'Abrechn.' : 'Abrechnungsjahre' },
           ]}
         />
+        {granularity === 'day' && (
+          <SegmentedControl
+            value={String(days)}
+            onChange={setDays}
+            size={narrow ? 'xs' : 'sm'}
+            data={DAY_RANGES.map((d) => ({ value: String(d), label: `${d} Tage` }))}
+          />
+        )}
         {hasCost && <Switch label="Kosten anzeigen" checked={showCost} onChange={(e) => setShowCost(e.currentTarget.checked)} />}
       </Group>
 
@@ -98,6 +116,9 @@ export function ChartTab({ meter }: { meter: Meter }) {
           <ResponsiveContainer width="100%" height={340}>
             <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--mantine-color-default-border)" />
+              {away.map((a) => (
+                <ReferenceArea key={a.from} x1={a.from} x2={a.to} fill="var(--mantine-color-gray-5)" fillOpacity={0.15} />
+              ))}
               <XAxis
                 dataKey="label"
                 tick={
@@ -117,7 +138,7 @@ export function ChartTab({ meter }: { meter: Meter }) {
                 tickLine={false}
                 axisLine={false}
                 width={64}
-                tickFormatter={(v: number) => num(v, 0)}
+                tickFormatter={(v: number) => axisNumber(v, showCost)}
               />
               <Tooltip
                 formatter={(v, name, item) => {
@@ -146,8 +167,8 @@ export function ChartTab({ meter }: { meter: Meter }) {
                   </Bar>
                 ))
               )}
-              {hasCurrent && <Bar dataKey={SO_FAR} stackId="a" fill={GRAY} maxBarSize={40} />}
-              {hasCurrent && (
+              {hasOpen && <Bar dataKey={SO_FAR} stackId="a" fill={GRAY} maxBarSize={40} />}
+              {hasOpen && (
                 <Bar
                   dataKey={FORECAST}
                   stackId="a"
@@ -164,9 +185,17 @@ export function ChartTab({ meter }: { meter: Meter }) {
             </ComposedChart>
           </ResponsiveContainer>
         )}
-        {hasCurrent && (
+        {hasOpen && (
           <Text size="xs" c="dimmed" mt="xs">
-            Grau: {PERIOD_NAME[granularity]} – dunkel der Verbrauch bis zur letzten Ablesung, hell gestrichelt die Prognose bis zum Ende.
+            Grau: noch nicht bis zum Ende abgelesen – dunkel der Verbrauch bis zur letzten Ablesung, hell gestrichelt die Prognose.
+          </Text>
+        )}
+        {absence && (
+          <Text size="xs" c="dimmed" mt="xs">
+            Grau hinterlegt: abwesend seit {date(absence.from)}
+            {absence.to ? ` bis ${lastDay(absence.to)}` : ''}
+            {absence.perDay !== null && `, gemessen Ø ${usage(absence.perDay, meter.unit, 2)} pro Tag`}
+            {absence.perDay !== null && absence.usualPerDay !== null && ` (in den 30 Tagen davor ${usage(absence.usualPerDay, meter.unit, 2)})`}.
           </Text>
         )}
         {anyEstimated && (
@@ -179,6 +208,28 @@ export function ChartTab({ meter }: { meter: Meter }) {
       {buckets.length > 0 && <RecentTable buckets={buckets} meter={meter} granularity={granularity} hasCost={hasCost} />}
     </Stack>
   );
+}
+
+/** Beschriftung einer Säule; * = geschätzt (offene Perioden haben dafür den Prognose-Balken) */
+function axisLabel(b: SeriesBucket): string {
+  return Object.values(b.registers).some((r) => r.estimated || (r.partial && !b.open)) ? `${b.label}*` : b.label;
+}
+
+/** Zusammenhängende Säulen, in denen man überwiegend abwesend war */
+function awayRuns(buckets: SeriesBucket[]): { from: string; to: string }[] {
+  const runs: { from: string; to: string }[] = [];
+  buckets.forEach((b, i) => {
+    if (!b.away) return;
+    if (i > 0 && buckets[i - 1].away) runs[runs.length - 1].to = axisLabel(b);
+    else runs.push({ from: axisLabel(b), to: axisLabel(b) });
+  });
+  return runs;
+}
+
+/** y-Achse: Nachkommastellen nur, wenn der Wert sie braucht (0,5 € statt gerundet „1“) */
+function axisNumber(v: number, cost: boolean): string {
+  if (Number.isInteger(v)) return num(v, 0);
+  return cost ? num(v, 2) : v.toLocaleString('de-DE', { maximumFractionDigits: 3 });
 }
 
 const UNIT_NAME: Record<ChartGranularity, string> = {
@@ -207,7 +258,7 @@ function RecentTable({ buckets, meter, granularity, hasCost }: { buckets: Series
         </Table.Thead>
         <Table.Tbody>
           {rows.map((b) => {
-            const est = Object.values(b.registers).some((r) => r.estimated || (r.partial && !b.current));
+            const est = Object.values(b.registers).some((r) => r.estimated || (r.partial && !b.open));
             return (
               <Table.Tr key={b.label}>
                 <Table.Td>
@@ -263,14 +314,6 @@ function MonthTick({ x = 0, y = 0, index = 0, width = 0, rows }: MonthTickProps 
     </g>
   );
 }
-
-const PERIOD_NAME: Record<ChartGranularity, string> = {
-  day: 'laufender Tag',
-  week: 'laufende Woche',
-  month: 'laufender Monat',
-  year: 'laufendes Jahr',
-  billing: 'laufende Abrechnungsperiode',
-};
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (

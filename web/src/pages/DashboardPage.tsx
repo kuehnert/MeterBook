@@ -4,6 +4,7 @@ import { useInbox } from './InboxPage';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { AbsenceAlert } from '../components/Absence';
 import { ICON_COLOR, MediumIcon, iconOf } from '../components/MediumIcon';
 import { ReadingModal } from '../components/ReadingModal';
 import { ReminderAlert } from '../components/Reminder';
@@ -25,6 +26,7 @@ export function DashboardPage() {
   return (
     <Stack>
       <ReminderAlert />
+      <AbsenceAlert />
       {inboxCount > 0 && (
         <Alert color="blue" variant="light" icon={<IconInbox size={18} />}>
           <Group justify="space-between">

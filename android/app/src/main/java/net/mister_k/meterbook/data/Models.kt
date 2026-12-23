@@ -143,13 +143,17 @@ data class SeriesBucket(
     val cost: Double? = null,
     /** Laufende Periode */
     val current: Boolean = false,
-    /** Hochrechnung auf die volle laufende Periode */
+    /** Noch nicht bis zum Ende abgelesen, der Rest ist Prognose (fehlt bei Servern vor 0.4.0) */
+    val open: Boolean? = null,
+    /** Hochrechnung auf die volle Periode */
     val forecastTotal: Double? = null,
     /** Farbgruppe 0/1, wechselt mit Woche/Monat/Abrechnungsjahr */
     val band: Int = 0,
     /** Nur Monate: Abrechnungsjahr („2025“ oder „2025/26“) */
     val period: String? = null,
-)
+) {
+    val isOpen: Boolean get() = open ?: current
+}
 
 @Serializable
 data class Series(val buckets: List<SeriesBucket>)

@@ -129,8 +129,8 @@ fun ConsumptionChart(buckets: List<SeriesBucket>, meter: Meter?, granularity: St
     val shown = buckets.getOrNull(selected ?: buckets.lastIndex)
     Column {
         shown?.let { b ->
-            val est = b.registers.values.any { it.estimated || (it.partial && !b.current) }
-            val main = if (b.current) {
+            val est = b.registers.values.any { it.estimated || (it.partial && !b.isOpen) }
+            val main = if (b.isOpen) {
                 "bisher ${usage(b.total ?: 0.0, unit, decimals)} · Prognose ${usage(b.forecastTotal, unit, decimals)}"
             } else {
                 (if (est) "≈ " else "") + usage(b.total, unit, decimals) +
@@ -181,8 +181,8 @@ fun ConsumptionChart(buckets: List<SeriesBucket>, meter: Meter?, granularity: St
 
             buckets.forEachIndexed { i, b ->
                 val left = axisW + slot * i + (slot - barW) / 2
-                if (b.current) {
-                    // Laufende Periode: bisher grau, darüber hell gestrichelt bis zur Prognose
+                if (b.isOpen) {
+                    // Noch nicht ganz abgelesen: bisher grau, darüber hell gestrichelt bis zur Prognose
                     val soFar = b.total ?: 0.0
                     val f = maxOf(b.forecastTotal ?: soFar, soFar)
                     drawRect(GRAY, Offset(left, y(soFar)), Size(barW, plotH - y(soFar)))
@@ -238,10 +238,10 @@ fun ConsumptionChart(buckets: List<SeriesBucket>, meter: Meter?, granularity: St
         Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             meter?.registers?.forEachIndexed { i, r -> LegendItem(HUES[i % HUES.size].first, if (meter.registers.size > 1) r.name else "Verbrauch") }
             if (buckets.any { it.previousYearTotal != null }) LegendItem(GRAY, "Vorjahr", line = true)
-            if (buckets.any { it.current }) LegendItem(GRAY_LIGHT, "Prognose")
+            if (buckets.any { it.isOpen }) LegendItem(GRAY_LIGHT, "Prognose")
         }
         Text(
-            "Säule antippen für Details." + if (buckets.any { b -> !b.current && b.registers.values.any { it.estimated || it.partial } }) " Blasse Säulen sind geschätzt." else "",
+            "Säule antippen für Details." + if (buckets.any { b -> !b.isOpen && b.registers.values.any { it.estimated || it.partial } }) " Blasse Säulen sind geschätzt." else "",
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 4.dp),

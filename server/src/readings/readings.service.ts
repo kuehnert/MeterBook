@@ -117,7 +117,7 @@ export class ReadingsService {
     for (const v of dto.values) {
       const pts = (data.series[v.registerId] ?? []).filter((p) => p.t !== ignore && p.t !== t.getTime());
       const normalized = v.value + (await this.meters.exchangeOffset(v.registerId, t));
-      out.push({ registerId: v.registerId, warnings: checkReading(pts, t.getTime(), normalized, data.meter.unit) });
+      out.push({ registerId: v.registerId, warnings: checkReading(pts, t.getTime(), normalized, data.meter.unit, data.absences) });
     }
     return out;
   }

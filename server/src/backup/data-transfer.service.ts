@@ -84,12 +84,20 @@ export interface MeterExport {
   advances: Array<{ validFrom: string; amountPerMonth: string; note: string | null }>;
 }
 
+export interface AbsenceExport {
+  startAt: string;
+  endAt: string | null;
+  expectedPercent: number;
+}
+
 export interface UserExport {
   format: typeof EXPORT_FORMAT;
   version: number;
   exportedAt: string;
   user: { email: string; name: string };
   meters: MeterExport[];
+  /** seit 0.4.0 */
+  absences?: AbsenceExport[];
 }
 
 export interface BackupFile {
@@ -106,6 +114,8 @@ export interface BackupFile {
     reminderInterval?: string;
     reminderEmail?: boolean;
     meters: MeterExport[];
+    /** seit 0.4.0 */
+    absences?: AbsenceExport[];
   }>;
 }
 
@@ -119,6 +129,7 @@ export interface ImportSummary {
   exchangesCreated: number;
   tariffsCreated: number;
   advancesCreated: number;
+  absencesCreated: number;
 }
 
 class DryRun extends Error {
@@ -216,6 +227,27 @@ export class DataTransferService {
     });
   }
 
+  private async exportAbsences(userId: string): Promise<AbsenceExport[]> {
+    const list = await this.prisma.absence.findMany({ where: { userId }, orderBy: { startAt: 'asc' } });
+    return list.map((a) => ({ startAt: a.startAt.toISOString(), endAt: a.endAt?.toISOString() ?? null, expectedPercent: a.expectedPercent }));
+  }
+
+  /** Ergänzt Abwesenheiten; was sich mit einer vorhandenen überschneidet, wird übersprungen. */
+  private async mergeAbsences(tx: Tx, userId: string, absences: AbsenceExport[]): Promise<number> {
+    let created = 0;
+    for (const a of absences) {
+      const startAt = new Date(a.startAt);
+      const endAt = a.endAt ? new Date(a.endAt) : null;
+      const clash = await tx.absence.findFirst({
+        where: { userId, ...(endAt ? { startAt: { lt: endAt } } : {}), OR: [{ endAt: null }, { endAt: { gt: startAt } }] },
+      });
+      if (clash) continue;
+      await tx.absence.create({ data: { userId, startAt, endAt, expectedPercent: a.expectedPercent } });
+      created++;
+    }
+    return created;
+  }
+
   async exportUser(userId: string): Promise<{ data: UserExport; files: PhotoRef[] }> {
     const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     const files: PhotoRef[] = [];
@@ -225,6 +257,7 @@ export class DataTransferService {
       exportedAt: new Date().toISOString(),
       user: { email: user.email, name: user.name },
       meters: await this.exportMeters(userId, files),
+      absences: await this.exportAbsences(userId),
     };
     return { data, files };
   }
@@ -243,6 +276,7 @@ export class DataTransferService {
         reminderEmail: u.reminderEmail,
         createdAt: u.createdAt.toISOString(),
         meters: await this.exportMeters(u.id, files),
+        absences: await this.exportAbsences(u.id),
       });
     }
     return { data: { format: BACKUP_FORMAT, version: VERSION, createdAt: new Date().toISOString(), users: list }, files };
@@ -274,6 +308,7 @@ export class DataTransferService {
         async (tx) => {
           const pending: PendingPhoto[] = [];
           const summary = await this.mergeMeters(tx, userId, file.meters!, photos, pending);
+          summary.absencesCreated = await this.mergeAbsences(tx, userId, file.absences ?? []);
           if (dryRun) throw new DryRun(summary);
           return { summary, pending };
         },
@@ -318,6 +353,7 @@ export class DataTransferService {
             },
           });
           add(total, await this.mergeMeters(tx, user.id, u.meters ?? [], photos, pending));
+          total.absencesCreated += await this.mergeAbsences(tx, user.id, u.absences ?? []);
         }
         return { users: file.users.length, summary: total, pending };
       },
@@ -469,6 +505,7 @@ function emptySummary(): ImportSummary {
     exchangesCreated: 0,
     tariffsCreated: 0,
     advancesCreated: 0,
+    absencesCreated: 0,
   };
 }
 

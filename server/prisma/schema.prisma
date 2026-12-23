@@ -27,6 +27,7 @@ model User {
   photos       Photo[]
   refreshTokens RefreshToken[]
   authTokens    AuthToken[]
+  absences      Absence[]
   /// Erinnerung ans Ablesen: OFF | WEEKLY (montags 9 Uhr) | MONTHLY (am 1. um 9 Uhr)
   reminderInterval  String    @default("OFF")
   /// Erinnerung zusätzlich per E-Mail (eine Mail je Erinnerung)
@@ -35,6 +36,21 @@ model User {
   reminderSkipUntil DateTime?
   /// Termin, für den zuletzt eine Erinnerungs-Mail verschickt wurde
   reminderMailedFor DateTime?
+}
+
+/// Abwesenheit (z. B. Urlaub): in dieser Zeit wird weniger Verbrauch erwartet, für alle Zähler
+model Absence {
+  id              String    @id @default(cuid())
+  userId          String
+  startAt         DateTime
+  /// Exklusives Ende; null = Rückkehr offen
+  endAt           DateTime?
+  /// Erwarteter Verbrauch in % des Üblichen, bis Ablesungen aus der Abwesenheit vorliegen
+  expectedPercent Int       @default(50)
+  createdAt       DateTime  @default(now())
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, startAt])
 }
 
 /// Einmal-Links per E-Mail: Einladung (Passwort festlegen) und Passwort zurücksetzen

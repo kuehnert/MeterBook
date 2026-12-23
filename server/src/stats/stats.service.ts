@@ -4,6 +4,9 @@ import { MeterData, MetersService } from '../meters/meters.service';
 import {
   DAY,
   Granularity,
+  SNAP,
+  absenceEnd,
+  absenceRate,
   advances,
   bucketLabel,
   bucketStart,
@@ -36,7 +39,11 @@ export interface SeriesBucket {
   perDay: number | null;
   /** Laufende Periode (enthält „jetzt“) */
   current: boolean;
-  /** Hochrechnung auf die volle Periode (nur laufende Periode) */
+  /** Noch nicht bis zum Ende abgelesen: total ist der gemessene Teil, der Rest ist Prognose */
+  open: boolean;
+  /** Überwiegend abwesend */
+  away: boolean;
+  /** Hochrechnung auf die volle Periode (nur offene Perioden) */
   forecastTotal: number | null;
   forecastCost: number | null;
   /** Farbgruppe 0/1: wechselt mit der übergeordneten Periode (Tage → Woche, Wochen → Monat, Monate → Abrechnungsjahr, sonst jeder Balken) */
@@ -79,6 +86,15 @@ const RECENT: Array<{ label: string; back: (d: Date) => Date }> = [
   { label: 'Jahr', back: (d) => new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()) },
 ];
 
+/** Gemessener Verbrauch während der jüngsten Abwesenheit im Vergleich zu den 30 Tagen davor */
+export interface AbsenceSummary {
+  from: Date;
+  /** Exklusives Ende; null = Rückkehr offen */
+  to: Date | null;
+  perDay: number | null;
+  usualPerDay: number | null;
+}
+
 export interface BillingPeriod {
   start: Date;
   end: Date;
@@ -119,14 +135,34 @@ export class StatsService {
     if (!GRANULARITIES.includes(granularity as Granularity)) throw new BadRequestException('Unbekannte Einteilung');
     const g = granularity as Granularity;
     const data = await this.meters.loadData(userId, meterId);
-    return { meter: { id: data.meter.id, name: data.meter.name, unit: data.meter.unit }, buckets: this.computeSeries(data, g, fromRaw, toRaw) };
+    return { meter: { id: data.meter.id, name: data.meter.name, unit: data.meter.unit }, buckets: this.computeSeries(data, g, fromRaw, toRaw), absence: this.absenceSummary(data) };
+  }
+
+  private absenceSummary(data: MeterData): AbsenceSummary | null {
+    const now = Date.now();
+    const a = data.absences.filter((x) => x.from <= now).sort((x, y) => y.from - x.from)[0];
+    if (!a) return null;
+    let perDay: number | null = 0;
+    let usualPerDay: number | null = 0;
+    for (const pts of Object.values(data.series)) {
+      const rate = absenceRate(pts, a, now);
+      perDay = perDay === null || rate === null ? null : perDay + rate * DAY;
+      const before = consumption(pts, a.from - 30 * DAY, a.from);
+      usualPerDay = usualPerDay === null || !before || before.partial ? null : usualPerDay + before.value / 30;
+    }
+    return {
+      from: new Date(a.from),
+      to: a.to === null ? null : new Date(a.to),
+      perDay: perDay === null ? null : round(perDay, 3),
+      usualPerDay: usualPerDay === null ? null : round(usualPerDay, 3),
+    };
   }
 
   computeSeries(data: MeterData, g: Granularity, fromRaw?: string, toRaw?: string): SeriesBucket[] {
     const range = this.range(data);
     if (!range) return [];
     const defaultSpan: Record<Granularity, number> = {
-      day: 60 * DAY,
+      day: 30 * DAY,
       week: 365 * DAY,
       month: 3 * 365 * DAY,
       year: 20 * 365 * DAY,
@@ -134,17 +170,22 @@ export class StatsService {
     };
     const now = Date.now();
     const to = toRaw ? new Date(toRaw).getTime() : now;
-    // Tage: ab Montag der vorletzten Kalenderwoche (zwei volle Wochen + die laufende)
+    // Tage: die letzten 30 Kalendertage einschließlich heute
     const defaultFrom =
       g === 'day'
         ? (() => {
-            const d = new Date(bucketStart(to, 'week'));
-            return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 14).getTime();
+            const d = new Date(to);
+            return new Date(d.getFullYear(), d.getMonth(), d.getDate() - 29).getTime();
           })()
         : to - defaultSpan[g];
     const from = Math.max(range.first, fromRaw ? new Date(fromRaw).getTime() : defaultFrom);
     const billing = this.billing(data);
     const regIds = data.meter.registers.map((r) => r.id);
+
+    // Einzelne Tage nach der letzten Ablesung sind reine Schätzung; bei längeren Perioden fallen
+    // ein paar fehlende Tage am Ende nicht ins Gewicht.
+    const tail = g === 'day' ? 0 : SNAP;
+    const { absences } = data;
 
     let band = 0;
     let prevKey: string | number | null = null;
@@ -153,6 +194,8 @@ export class StatsService {
       if (prevKey !== null && key !== prevKey) band = 1 - band;
       prevKey = key;
       const current = start <= now && now < end;
+      const open = current || (start <= now && end > range.last + tail);
+      const awayTime = absences.reduce((s, a) => s + Math.max(0, Math.min(end, absenceEnd(a, now)) - Math.max(start, a.from)), 0);
       let forecastTotal: number | null = null;
       const registers: Record<string, RegisterValue> = {};
       let total: number | null = null;
@@ -160,26 +203,26 @@ export class StatsService {
       const prevStart = sameBucketLastYear(start, g);
       const prevEnd = sameBucketLastYear(end, g);
       for (const id of regIds) {
-        const c = consumption(data.series[id], start, end);
+        const c = consumption(data.series[id], start, end, { tail });
         registers[id] = c
           ? { value: round(c.value, 3), estimated: c.estimated, partial: c.partial, forecast: false }
           : { value: null, estimated: false, partial: false, forecast: false };
         if (c) total = (total ?? 0) + c.value;
         const p = consumption(data.series[id], prevStart, prevEnd);
         if (p && !p.partial) prevTotal = (prevTotal ?? 0) + p.value;
-        if (current) {
-          const f = consumption(data.series[id], start, end, { extrapolate: true });
+        if (open) {
+          const f = consumption(data.series[id], start, end, { extrapolate: true, absences });
           if (f) forecastTotal = (forecastTotal ?? 0) + f.value;
         }
       }
       const forecastCost =
-        current && data.tariffs.length > 0 && forecastTotal !== null
-          ? costs(data.series, data.tariffs, Math.max(start, range.first), end, { extrapolate: true })
+        open && data.tariffs.length > 0 && forecastTotal !== null
+          ? costs(data.series, data.tariffs, Math.max(start, range.first), end, { extrapolate: true, absences })
           : null;
       const covered = Math.min(end, range.last) - Math.max(start, range.first);
       const cost =
         data.tariffs.length > 0 && total !== null
-          ? costs(data.series, data.tariffs, Math.max(start, range.first), Math.min(end, range.last))
+          ? costs(data.series, data.tariffs, Math.max(start, range.first), end > range.last + tail ? range.last : end, { tail })
           : null;
       return {
         start: new Date(start),
@@ -191,6 +234,8 @@ export class StatsService {
         cost: cost && !cost.missingTariff ? round(cost.total, 2) : null,
         perDay: total !== null && covered > 0 ? round(total / (covered / DAY), 3) : null,
         current,
+        open,
+        away: awayTime > (end - start) / 2,
         forecastTotal: forecastTotal === null ? null : round(Math.max(forecastTotal, total ?? 0), 3),
         forecastCost: forecastCost && !forecastCost.missingTariff ? round(forecastCost.total, 2) : null,
         band,
@@ -234,12 +279,12 @@ export class StatsService {
             : { value: null, estimated: false, partial: false, forecast: false, cost: null };
           if (c) total = (total ?? 0) + c.value;
           if (current) {
-            const f = consumption(data.series[id], start, end, { extrapolate: true });
+            const f = consumption(data.series[id], start, end, { extrapolate: true, absences: data.absences });
             if (f) forecastTotal = (forecastTotal ?? 0) + f.value;
           }
         }
         const forecastCost =
-          current && hasTariffs ? costs(data.series, data.tariffs, start, end, { extrapolate: true }).total : null;
+          current && hasTariffs ? costs(data.series, data.tariffs, start, end, { extrapolate: true, absences: data.absences }).total : null;
         const adv = advances(data.advances, start, Math.min(end, now));
         const forecastAdvances = current ? advances(data.advances, start, end) : null;
         const balance =
