@@ -102,7 +102,8 @@ private fun IntervalPicker(value: String?, defaultLabel: String?, onPick: (Strin
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SettingsScreen(app: MeterBookApp, onBack: () -> Unit, onAbout: () -> Unit = {}) {
+fun SettingsScreen(app: MeterBookApp, onBack: () -> Unit, onAbout: () -> Unit = {}, onUpdates: () -> Unit = {}) {
+    val update by app.updater.states.collectAsStateWithLifecycle()
     val user by app.session.user.collectAsStateWithLifecycle()
     var reminder by remember { mutableStateOf<ReminderState?>(null) }
     var sticky by remember { mutableStateOf(app.session.reminderSticky) }
@@ -168,6 +169,13 @@ fun SettingsScreen(app: MeterBookApp, onBack: () -> Unit, onAbout: () -> Unit = 
                     }
                 },
             )
+            if (BuildConfig.SELF_UPDATE) {
+                ListItem(
+                    headlineContent = { Text("Updates") },
+                    supportingContent = { Text(updateSummary(update)) },
+                    modifier = Modifier.clickable(onClick = onUpdates),
+                )
+            }
             ListItem(
                 headlineContent = { Text("Fotos in der Galerie speichern") },
                 supportingContent = { Text("Kopie unter Bilder/MeterBook") },

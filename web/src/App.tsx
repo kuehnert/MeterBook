@@ -87,6 +87,11 @@ function Shell({ user }: { user: User }) {
               <IconGauge size={18} />
             </ThemeIcon>
             <Title order={4}>MeterBook</Title>
+            {health.data && (
+              <Text size="xs" c="dimmed" className="tabular">
+                {health.data.version}
+              </Text>
+            )}
             {health.data?.env && (
               <Badge color="orange" variant="filled">
                 {health.data.env}

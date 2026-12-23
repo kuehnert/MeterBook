@@ -54,6 +54,7 @@ import kotlinx.coroutines.launch
 import net.mister_k.meterbook.BuildConfig
 import net.mister_k.meterbook.MeterBookApp
 import net.mister_k.meterbook.data.Overview
+import net.mister_k.meterbook.update.UpdateState
 import net.mister_k.meterbook.work.SyncWorker
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,7 +66,9 @@ fun HomeScreen(
     onOpenMeter: (String) -> Unit,
     onSettings: () -> Unit,
     onOpenInbox: () -> Unit,
+    onUpdates: () -> Unit,
 ) {
+    val update by app.updater.states.collectAsStateWithLifecycle()
     val localPhotos by app.photoInbox.local.collectAsStateWithLifecycle()
     val serverPhotos by app.photoInbox.server.collectAsStateWithLifecycle()
     var items by remember { mutableStateOf(app.repo.cachedOverview() ?: emptyList()) }
@@ -135,6 +138,13 @@ fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                (update as? UpdateState.Ready)?.let { u ->
+                    item {
+                        Card(onClick = onUpdates, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                            Text("Update ${u.version} bereit – installieren", Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
                 if (offline) {
                     item { Banner(Icons.Outlined.CloudOff, "Offline – zuletzt geladene Daten. Ablesungen werden später gesendet.") }
                 }
