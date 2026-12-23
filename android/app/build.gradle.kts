@@ -34,8 +34,8 @@ android {
         applicationId = "net.mister_k.meterbook"
         minSdk = 29
         targetSdk = 36
-        versionCode = 15
-        versionName = "0.4.0"
+        versionCode = 16
+        versionName = "0.4.1"
         // Updates kommen aus dem gemeinsamen App-Store; zum Testen: -PupdateStore=http://10.0.2.2:8099/meterbook
         buildConfigField("String", "UPDATE_STORE", "\"${findProperty("updateStore") ?: "https://store.kuehnert.online/meterbook"}\"")
     }
