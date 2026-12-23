@@ -2,6 +2,7 @@ import { Alert, Badge, Button, Card, Group, PasswordInput, SegmentedControl, Sta
 import { notifications } from '@mantine/notifications';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
+import { AbsenceSettings } from '../components/Absence';
 import { DataTakeout } from '../components/DataTakeout';
 import { ReminderSettings } from '../components/Reminder';
 import { currentUser, get, logout, post } from '../lib/api';
@@ -75,6 +76,7 @@ export function SettingsPage() {
         </Stack>
       </Card>
       <ReminderSettings mailAvailable={health.data?.mail === 'smtp'} />
+      <AbsenceSettings />
       <DataTakeout />
       <Card withBorder>
         <form onSubmit={change}>

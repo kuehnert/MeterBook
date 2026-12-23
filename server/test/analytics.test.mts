@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   DAY,
+  absenceRate,
   advances,
   bucketLabel,
   bucketStart,
@@ -150,4 +151,64 @@ test('Boni werden übers erste Vertragsjahr verteilt abgezogen', () => {
   assert.ok(Math.abs(y2026.bonus - 240 * (243 / 365.2425)) < 0.7, `Bonus 2026 ${y2026.bonus}`);
   // Nach dem ersten Vertragsjahr kein Bonus mehr
   assert.equal(costs(series, tariffs, t('2026-10-01T00:00'), t('2026-12-01T00:00')).bonus, 0);
+});
+
+// Ablesungen wie im Urlaub: vorher 8/Tag, danach nur noch 4/Tag, letzte Ablesung am 21.12. mittags
+const holiday = () =>
+  buildSeries(
+    [
+      { readAt: d('2026-11-13T12:00'), value: 0 },
+      { readAt: d('2026-12-13T12:00'), value: 240 },
+      { readAt: d('2026-12-21T12:00'), value: 272 },
+    ],
+    [],
+  );
+const away = (to: string | null) => [{ from: t('2026-12-13T00:00'), to: to === null ? null : t(to), expectedPercent: 50 }];
+
+test('Kosten eines Tages nach der letzten Ablesung sind nie negativ', () => {
+  const tariffs = [{ validFrom: t('2026-01-01T00:00'), basePricePerYear: 313, pricePerUnit: { r: 0.24 } }];
+  const c = costs({ r: holiday() }, tariffs, t('2026-12-23T00:00'), t('2026-12-21T12:00'));
+  assert.equal(c.total, 0);
+  assert.equal(c.base, 0);
+});
+
+test('Tage: nach der letzten Ablesung gibt es keinen gemessenen Verbrauch', () => {
+  const pts = holiday();
+  assert.equal(consumption(pts, t('2026-12-22T00:00'), t('2026-12-23T00:00'), { tail: 0 }), null);
+  const half = consumption(pts, t('2026-12-21T00:00'), t('2026-12-22T00:00'), { tail: 0 })!;
+  assert.ok(Math.abs(half.value - 2) < 1e-9);
+  assert.equal(half.partial, true);
+  // dazwischen gleichmäßig verteilt
+  for (const day of [14, 17, 20]) {
+    const c = consumption(pts, t(`2026-12-${day}T00:00`), t(`2026-12-${day + 1}T00:00`), { tail: 0 })!;
+    assert.ok(Math.abs(c.value - 4) < 1e-9);
+  }
+});
+
+test('Abwesenheit: Prognose folgt dem gemessenen Verbrauch und endet mit der Rückkehr', () => {
+  const pts = holiday();
+  const absences = away('2026-12-28T00:00');
+  assert.ok(Math.abs(absenceRate(pts, absences[0])! * DAY - 4) < 1e-9);
+  const day = (s: string, e: string) => consumption(pts, t(s), t(e), { extrapolate: true, absences })!.value;
+  assert.ok(Math.abs(day('2026-12-24T00:00', '2026-12-25T00:00') - 4) < 1e-9);
+  const usual = consumption(pts, t('2026-12-29T00:00'), t('2026-12-30T00:00'), { extrapolate: true })!.value;
+  assert.ok(usual > 5);
+  assert.ok(Math.abs(day('2026-12-29T00:00', '2026-12-30T00:00') - usual) < 1e-9);
+});
+
+test('Abwesenheit ohne Ablesung: eingestellter Anteil des Üblichen', () => {
+  const pts = holiday().slice(0, 2);
+  const absences = [{ from: t('2026-12-14T00:00'), to: t('2026-12-28T00:00'), expectedPercent: 25 }];
+  const c = consumption(pts, t('2026-12-20T00:00'), t('2026-12-21T00:00'), { extrapolate: true, absences })!;
+  assert.ok(Math.abs(c.value - 2) < 1e-9);
+});
+
+test('Plausibilität: niedriger Verbrauch ist bei Abwesenheit kein Fehler, hoher schon', () => {
+  const pts = holiday().slice(0, 2);
+  const at = t('2026-12-21T12:00');
+  assert.equal(checkReading(pts, at, 243, 'kWh')[0].code, 'LOW_USAGE');
+  assert.equal(checkReading(pts, at, 243, 'kWh', away('2026-12-28T00:00')).length, 0);
+  // 100 in 8 Tagen: sonst unauffällig, bei Abwesenheit (erwartet rund 32) zu viel
+  assert.equal(checkReading(pts, at, 340, 'kWh').length, 0);
+  assert.equal(checkReading(pts, at, 340, 'kWh', away('2026-12-28T00:00'))[0].code, 'HIGH_USAGE');
 });

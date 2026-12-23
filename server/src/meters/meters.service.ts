@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { Prisma } from '@prisma/client';
 import { num, numOr0, truncate } from '../common/util';
 import { PrismaService } from '../prisma.service';
-import { AdvanceInput, Point, TariffInput, buildSeries } from '../stats/analytics';
+import { AbsenceInput, AdvanceInput, Point, TariffInput, buildSeries } from '../stats/analytics';
 import { AdvancePaymentDto, CreateMeterDto, ExchangeDto, TariffDto, UpdateMeterDto } from './dto';
 
 const meterInclude = {
@@ -16,6 +16,7 @@ export interface MeterData {
   series: Record<string, Point[]>;
   tariffs: TariffInput[];
   advances: AdvanceInput[];
+  absences: AbsenceInput[];
 }
 
 @Injectable()
@@ -255,11 +256,12 @@ export class MetersService {
   async loadData(userId: string, meterId: string): Promise<MeterData> {
     const meter = await this.find(userId, meterId);
     const regIds = meter.registers.map((r) => r.id);
-    const [readings, exchanges, tariffs, advances] = await Promise.all([
+    const [readings, exchanges, tariffs, advances, absences] = await Promise.all([
       this.prisma.reading.findMany({ where: { registerId: { in: regIds } }, orderBy: { readAt: 'asc' } }),
       this.prisma.meterExchange.findMany({ where: { registerId: { in: regIds } } }),
       this.prisma.tariff.findMany({ where: { meterId }, include: { components: true, bonuses: true } }),
       this.prisma.advancePayment.findMany({ where: { meterId } }),
+      this.prisma.absence.findMany({ where: { userId } }),
     ]);
     const series: Record<string, Point[]> = {};
     for (const r of meter.registers) {
@@ -284,6 +286,7 @@ export class MetersService {
         return { validFrom: t.validFrom.getTime(), basePricePerYear: numOr0(t.basePricePerYear), pricePerUnit, bonus };
       }),
       advances: advances.map((a) => ({ validFrom: a.validFrom.getTime(), amountPerMonth: numOr0(a.amountPerMonth) })),
+      absences: absences.map((a) => ({ from: a.startAt.getTime(), to: a.endAt?.getTime() ?? null, expectedPercent: a.expectedPercent })),
     };
   }
 

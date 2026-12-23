@@ -145,6 +145,8 @@ Für weitere Personen (z. B. Familie) legt ein Administrator unter **Nutzer** ei
 
 - Zwischen zwei Ablesungen wird linear interpoliert; daraus entstehen Werte für Wochen, Monate und Abrechnungsperioden. Liegen um eine Periodengrenze mehr als 45 Tage zwischen den Ablesungen, ist der Wert als *geschätzt* markiert.
 - Laufende Perioden werden anhand des Verlaufs im Vorjahr hochgerechnet (Heizstrom im Winter höher), sonst mit dem Jahresdurchschnitt.
+- In der Ansicht *Tage* zählt nur bis zur letzten Ablesung als Verbrauch; Tage danach erscheinen grau als Prognose.
+- **Abwesenheit** (*Einstellungen → Abwesenheit*, gilt für alle Zähler): Die Prognose nutzt den in dieser Zeit gemessenen Verbrauch, ohne passende Ablesungen den eingestellten Anteil des Üblichen. Ein niedriger Verbrauch löst dann keine Warnung aus. Ohne letzten Tag gilt sie jeweils bis heute.
 - Gerätewechsel (Endstand alt / Anfangsstand neu) werden herausgerechnet, die Reihe läuft ohne Sprung weiter.
 - Plausibilitätsprüfung beim Erfassen: fallender Stand, ungewöhnlich hoher oder niedriger Verbrauch.
 

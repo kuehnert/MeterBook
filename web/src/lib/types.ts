@@ -62,10 +62,30 @@ export interface SeriesBucket {
   cost: number | null;
   perDay: number | null;
   current: boolean;
+  /** Noch nicht bis zum Ende abgelesen – der Rest ist Prognose */
+  open: boolean;
+  /** Überwiegend abwesend */
+  away: boolean;
   forecastTotal: number | null;
   forecastCost: number | null;
   band: number;
   period: string | null;
+}
+
+export interface Absence {
+  id: string;
+  startAt: string;
+  /** Exklusives Ende; null = offen */
+  endAt: string | null;
+  expectedPercent: number;
+}
+
+/** Gemessener Verbrauch der jüngsten Abwesenheit, verglichen mit den 30 Tagen davor */
+export interface AbsenceSummary {
+  from: string;
+  to: string | null;
+  perDay: number | null;
+  usualPerDay: number | null;
 }
 
 export interface BillingPeriod {

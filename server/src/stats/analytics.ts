@@ -7,7 +7,7 @@ const AVG_MONTH = (365.2425 / 12) * DAY;
 /** Liegen die Ablesungen um einen Grenzpunkt weiter auseinander, gilt der Wert als geschätzt. */
 const ESTIMATE_GAP = 45 * DAY;
 /** Bis zu diesem Abstand gilt eine Ablesung als „am Stichtag“. */
-const SNAP = 3 * DAY;
+export const SNAP = 3 * DAY;
 
 export interface RawReading {
   readAt: Date;
@@ -82,7 +82,83 @@ export function trailingRate(points: Point[], until?: number): number | null {
   return Math.max(0, (last.v - best.v) / (last.t - best.t));
 }
 
-export function valueAt(points: Point[], t: number, extrapolate = false): ValueAt | null {
+// ---------------------------------------------------------------------------
+// Abwesenheit
+
+/** Zeitraum mit deutlich niedrigerem Verbrauch, z. B. Urlaub */
+export interface AbsenceInput {
+  from: number;
+  /** Exklusives Ende; null = Rückkehr noch offen */
+  to: number | null;
+  /** Erwarteter Verbrauch in % des Üblichen, solange noch nichts gemessen ist */
+  expectedPercent: number;
+}
+
+/** Ablese-Intervalle zählen zur Abwesenheit, wenn sie sich zu diesem Anteil mit ihr überdecken. */
+const ABSENCE_OVERLAP = 0.8;
+
+/** Offene Abwesenheiten gelten nur bis heute Abend – sonst wäre die Jahresprognose viel zu niedrig. */
+export function absenceEnd(a: AbsenceInput, now = Date.now()): number {
+  return a.to ?? Math.max(a.from, nextBucket(bucketStart(now, 'day'), 'day'));
+}
+
+/** Gemessener Verbrauch pro Millisekunde während der Abwesenheit; null ohne passende Ablesungen (mind. 1 Tag). */
+export function absenceRate(points: Point[], a: AbsenceInput, now = Date.now()): number | null {
+  const end = absenceEnd(a, now);
+  let used = 0;
+  let time = 0;
+  for (let i = 1; i < points.length; i++) {
+    const p = points[i - 1];
+    const q = points[i];
+    const overlap = Math.min(q.t, end) - Math.max(p.t, a.from);
+    if (overlap <= 0 || overlap < ABSENCE_OVERLAP * (q.t - p.t)) continue;
+    used += Math.max(0, q.v - p.v);
+    time += q.t - p.t;
+  }
+  return time >= DAY ? used / time : null;
+}
+
+/** Teilt [from, to) an den Grenzen der Abwesenheiten auf. */
+function splitByAbsence(from: number, to: number, absences: AbsenceInput[], now = Date.now()) {
+  const spans = absences.map((a) => ({ a, from: a.from, to: absenceEnd(a, now) }));
+  const cuts = [...new Set([from, to, ...spans.flatMap((x) => [x.from, x.to]).filter((t) => t > from && t < to)])].sort((x, y) => x - y);
+  return cuts.slice(1).map((e, i) => ({
+    from: cuts[i],
+    to: e,
+    absence: spans.find((x) => x.from <= cuts[i] && x.to >= e)?.a ?? null,
+  }));
+}
+
+/** Üblicher Verbrauch in einem künftigen Zeitraum: wie im Vorjahr, sonst Durchschnitt des letzten Jahres. */
+function usualUsage(points: Point[], from: number, to: number): number | null {
+  const ly = (x: number) => {
+    const d = new Date(x);
+    return new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()).getTime();
+  };
+  const a = valueAt(points, ly(from));
+  const b = valueAt(points, ly(to));
+  if (a && b) return Math.max(0, b.v - a.v);
+  const rate = trailingRate(points);
+  return rate === null ? null : rate * (to - from);
+}
+
+/** Erwarteter Verbrauch nach der letzten Ablesung, Abwesenheiten berücksichtigt. */
+function expectedUsage(points: Point[], from: number, to: number, absences: AbsenceInput[]): number | null {
+  let sum = 0;
+  for (const s of splitByAbsence(from, to, absences)) {
+    const measured = s.absence ? absenceRate(points, s.absence) : null;
+    if (measured !== null) {
+      sum += measured * (s.to - s.from);
+      continue;
+    }
+    const usual = usualUsage(points, s.from, s.to);
+    if (usual === null) return null;
+    sum += s.absence ? (usual * s.absence.expectedPercent) / 100 : usual;
+  }
+  return sum;
+}
+
+export function valueAt(points: Point[], t: number, extrapolate = false, absences: AbsenceInput[] = []): ValueAt | null {
   if (points.length === 0) return null;
   const first = points[0];
   const last = points[points.length - 1];
@@ -100,17 +176,9 @@ export function valueAt(points: Point[], t: number, extrapolate = false): ValueA
   }
   if (t > last.t) {
     if (!extrapolate) return null;
-    // Saisonal: Verbrauch im gleichen Zeitraum des Vorjahres, sonst Durchschnitt des letzten Jahres.
-    const ly = (x: number) => {
-      const d = new Date(x);
-      return new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()).getTime();
-    };
-    const a = valueAt(points, ly(last.t));
-    const b = valueAt(points, ly(t));
-    if (a && b) return { v: last.v + Math.max(0, b.v - a.v), kind: 'extrapolated', gap: Infinity, near: t - last.t };
-    const rate = trailingRate(points);
-    if (rate === null) return null;
-    return { v: last.v + rate * (t - last.t), kind: 'extrapolated', gap: Infinity, near: t - last.t };
+    const usage = expectedUsage(points, last.t, t, absences);
+    if (usage === null) return null;
+    return { v: last.v + usage, kind: 'extrapolated', gap: Infinity, near: t - last.t };
   }
   let lo = 0;
   let hi = points.length - 1;
@@ -124,6 +192,14 @@ export function valueAt(points: Point[], t: number, extrapolate = false): ValueA
   const b = points[lo];
   const f = (t - a.t) / (b.t - a.t);
   return { v: a.v + f * (b.v - a.v), kind: 'interpolated', gap: b.t - a.t, near: Math.min(t - a.t, b.t - t) };
+}
+
+export interface UsageOptions {
+  /** Über die letzte Ablesung hinaus hochrechnen */
+  extrapolate?: boolean;
+  absences?: AbsenceInput[];
+  /** So weit darf das Ende hinter der letzten Ablesung liegen und trotzdem als abgedeckt gelten (Standard SNAP) */
+  tail?: number;
 }
 
 export interface Consumption {
@@ -140,7 +216,7 @@ export function consumption(
   points: Point[],
   from: number,
   to: number,
-  opts: { extrapolate?: boolean } = {},
+  opts: UsageOptions = {},
 ): Consumption | null {
   if (points.length < 2 || to <= points[0].t - SNAP) return null;
   const last = points[points.length - 1];
@@ -151,13 +227,13 @@ export function consumption(
     partial = true;
   }
   let b = to;
-  if (b > last.t + SNAP && !opts.extrapolate) {
+  if (b > last.t + (opts.tail ?? SNAP) && !opts.extrapolate) {
     if (a >= last.t) return null;
     b = last.t;
     partial = true;
   }
-  const va = valueAt(points, a, opts.extrapolate);
-  const vb = valueAt(points, b, opts.extrapolate);
+  const va = valueAt(points, a, opts.extrapolate, opts.absences);
+  const vb = valueAt(points, b, opts.extrapolate, opts.absences);
   if (!va || !vb) return null;
   const est = (x: ValueAt) => x.kind === 'interpolated' && x.gap > ESTIMATE_GAP && x.near > SNAP;
   return {
@@ -305,12 +381,14 @@ export function costs(
   tariffs: TariffInput[],
   from: number,
   to: number,
-  opts: { extrapolate?: boolean } = {},
+  opts: UsageOptions = {},
 ): CostResult {
   const sorted = [...tariffs].sort((a, b) => a.validFrom - b.validFrom);
   const cuts = [from, ...sorted.map((t) => t.validFrom).filter((t) => t > from && t < to), to];
   const res: CostResult = { energy: 0, base: 0, bonus: 0, total: 0, perRegister: {}, missingTariff: false };
   for (const reg of Object.keys(series)) res.perRegister[reg] = { consumption: 0, cost: 0 };
+  // Leerer Zeitraum (z. B. Beginn nach der letzten Ablesung): sonst würde der Grundpreis negativ
+  if (to <= from) return res;
 
   for (let i = 0; i < cuts.length - 1; i++) {
     const s = cuts[i];
@@ -370,6 +448,7 @@ export function checkReading(
   t: number,
   normalizedValue: number,
   unit: string,
+  absences: AbsenceInput[] = [],
 ): PlausibilityWarning[] {
   const warnings: PlausibilityWarning[] = [];
   const before = [...points].reverse().find((p) => p.t < t);
@@ -388,14 +467,27 @@ export function checkReading(
   }
   const rate = trailingRate(points, before?.t);
   if (before && rate !== null && rate > 0 && t - before.t >= DAY) {
-    const expected = rate * (t - before.t);
+    // Während einer Abwesenheit wird weniger erwartet – ein niedriger Verbrauch ist dann kein Fehler
+    const known = points.filter((p) => p.t <= before.t);
+    let expected = 0;
+    let away = false;
+    for (const s of splitByAbsence(before.t, t, absences)) {
+      const usual = rate * (s.to - s.from);
+      if (!s.absence) {
+        expected += usual;
+        continue;
+      }
+      away = true;
+      const measured = absenceRate(known, s.absence);
+      expected += measured !== null ? measured * (s.to - s.from) : (usual * s.absence.expectedPercent) / 100;
+    }
     const actual = normalizedValue - before.v;
     if (actual > expected * 3 + 1) {
       warnings.push({
         code: 'HIGH_USAGE',
         message: `Ungewöhnlich hoher Verbrauch: ${fmt(actual)} ${unit} seit der letzten Ablesung, erwartet etwa ${fmt(expected)} ${unit}.`,
       });
-    } else if (actual >= 0 && expected > 5 && actual < expected * 0.2) {
+    } else if (!away && actual >= 0 && expected > 5 && actual < expected * 0.2) {
       warnings.push({
         code: 'LOW_USAGE',
         message: `Ungewöhnlich niedriger Verbrauch: ${fmt(actual)} ${unit} seit der letzten Ablesung, erwartet etwa ${fmt(expected)} ${unit}.`,

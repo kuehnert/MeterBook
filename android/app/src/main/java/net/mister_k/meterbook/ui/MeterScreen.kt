@@ -71,7 +71,7 @@ fun MeterScreen(app: MeterBookApp, meterId: String, onBack: () -> Unit, onCaptur
         try {
             buckets = app.api.series(meterId, granularity).buckets.takeLast(
                 when (granularity) {
-                    "day" -> 21
+                    "day" -> 30
                     "week" -> 26
                     "month" -> 25
                     else -> 10
@@ -173,7 +173,7 @@ private fun RecentTable(rows: List<SeriesBucket>, meter: Meter?, unitName: Strin
         Column(Modifier.padding(12.dp)) {
             Text("Letzte ${rows.size} $unitName", style = MaterialTheme.typography.titleMedium)
             rows.forEach { b ->
-                val est = b.registers.values.any { it.estimated || (it.partial && !b.current) }
+                val est = b.registers.values.any { it.estimated || (it.partial && !b.isOpen) }
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(b.label + if (b.current) " (laufend)" else "", style = MaterialTheme.typography.bodySmall, color = muted, modifier = Modifier.weight(1f))
                     Text(

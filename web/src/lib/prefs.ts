@@ -59,3 +59,26 @@ export function setChartGranularity(g: ChartGranularity) {
     // Ohne Speicher gilt die Wahl nur auf dieser Seite.
   }
 }
+
+// Wie viele Tage der Verlauf in der Einteilung „Tage“ zeigt.
+
+export const DAY_RANGES = [30, 60, 90] as const;
+export type DayRange = (typeof DAY_RANGES)[number];
+const DAY_RANGE_KEY = 'meterbook.chartDays';
+
+export function getDayRange(): DayRange {
+  try {
+    const v = Number(localStorage.getItem(DAY_RANGE_KEY)) as DayRange;
+    return DAY_RANGES.includes(v) ? v : 30;
+  } catch {
+    return 30;
+  }
+}
+
+export function setDayRange(d: DayRange) {
+  try {
+    localStorage.setItem(DAY_RANGE_KEY, String(d));
+  } catch {
+    // Ohne Speicher gilt die Wahl nur auf dieser Seite.
+  }
+}

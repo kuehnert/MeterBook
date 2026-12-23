@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { AbsencesController } from './absences/absences.controller';
 import { AuthController } from './auth/auth.controller';
 import { AdminBackupController, ScriptBackupController, TakeoutController } from './backup/backup.controller';
 import { BackupService } from './backup/backup.service';
@@ -47,6 +48,7 @@ import { UsersController } from './users/users.controller';
     AdminBackupController,
     ScriptBackupController,
     RemindersController,
+    AbsencesController,
   ],
   providers: [
     PrismaService,
