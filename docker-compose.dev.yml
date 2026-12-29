@@ -26,6 +26,7 @@ services:
       ADMIN_NAME: ${ADMIN_NAME:-Admin}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}
       OCR_MODEL: ${OCR_MODEL:-claude-opus-5-5}
+      INSIGHTS_MODEL: ${INSIGHTS_MODEL:-claude-opus-5-6}
       # Testdaten müssen nicht täglich gesichert werden
       BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-0}
       PHOTO_RETENTION_DAYS: ${PHOTO_RETENTION_DAYS:-30}

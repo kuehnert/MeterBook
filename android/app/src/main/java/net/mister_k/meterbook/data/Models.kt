@@ -244,3 +244,27 @@ data class InboxItem(
 
 @Serializable
 data class SaveResult(val warnings: List<RegisterWarnings> = emptyList())
+
+@Serializable
+data class InsightItem(
+    /** null = betrifft mehrere Zähler */
+    val meterId: String? = null,
+    /** absence | baseline | usage | comparison | cost | tip */
+    val kind: String = "usage",
+    val notable: Boolean = false,
+    val title: String,
+    val text: String,
+)
+
+@Serializable
+data class InsightContent(val summary: String, val items: List<InsightItem> = emptyList())
+
+/** KI-Einschätzung des Verbrauchs, der Server erstellt sie nach neuen Ablesungen */
+@Serializable
+data class InsightState(
+    val enabled: Boolean = false,
+    /** NONE | PENDING | DONE | FAILED */
+    val status: String = "NONE",
+    val generatedAt: String? = null,
+    val content: InsightContent? = null,
+)

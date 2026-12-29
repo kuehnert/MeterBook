@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { AbsenceAlert } from '../components/Absence';
+import { InsightsCard } from '../components/Insights';
 import { ICON_COLOR, MediumIcon, iconOf } from '../components/MediumIcon';
 import { ReadingModal } from '../components/ReadingModal';
 import { ReminderAlert } from '../components/Reminder';
@@ -60,6 +61,8 @@ export function DashboardPage() {
           </Stack>
         </Card>
       )}
+
+      <InsightsCard meters={items.map((o) => o.meter)} />
 
       <SimpleGrid cols={{ base: 1, md: 2, xl: 3 }}>
         {items.map((o) => (

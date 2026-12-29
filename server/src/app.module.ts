@@ -11,6 +11,8 @@ import { AuthGuard } from './auth/auth.guard';
 import { AuthService } from './auth/auth.service';
 import { config } from './config';
 import { HealthController } from './health.controller';
+import { InsightsController } from './insights/insights.controller';
+import { InsightsService } from './insights/insights.service';
 import { MailService } from './mail/mail.service';
 import { MetersController } from './meters/meters.controller';
 import { MetersService } from './meters/meters.service';
@@ -49,6 +51,7 @@ import { UsersController } from './users/users.controller';
     ScriptBackupController,
     RemindersController,
     AbsencesController,
+    InsightsController,
   ],
   providers: [
     PrismaService,
@@ -58,6 +61,7 @@ import { UsersController } from './users/users.controller';
     OcrService,
     PhotosService,
     StatsService,
+    InsightsService,
     PhotoRetentionService,
     DataTransferService,
     BackupService,

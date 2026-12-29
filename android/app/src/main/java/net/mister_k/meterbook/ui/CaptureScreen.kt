@@ -3,6 +3,7 @@ package net.mister_k.meterbook.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.FlashlightOff
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledIconButton
@@ -61,11 +63,16 @@ import java.io.File
 import java.time.Instant
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import net.mister_k.meterbook.data.importPhoto
 import net.mister_k.meterbook.data.prepareForUpload
 import net.mister_k.meterbook.data.saveToGallery
 import net.mister_k.meterbook.work.PhotoWorker
+
+/** So viele Bilder lassen sich auf einmal auswählen */
+private const val MAX_PICK = 20
 
 /**
  * Kamera mit Ausrichtungsrahmen. Ein Foto pro Zähler – bei HT/NT beide Zählwerke ins Bild.
@@ -102,6 +109,40 @@ fun CaptureScreen(
             setEnabledUseCases(LifecycleCameraController.IMAGE_CAPTURE)
             imageCaptureMode = ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
             imageCaptureFlashMode = ImageCapture.FLASH_MODE_OFF
+        }
+    }
+    // Fertige Bilder aus der Mediathek (Android-Fotoauswahl, braucht keine Berechtigung)
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PICK)) { uris ->
+        if (uris.isEmpty()) return@rememberLauncherForActivityResult
+        busy = true
+        error = null
+        scope.launch {
+            var added = 0
+            var undated = 0
+            var failure: String? = null
+            try {
+                withContext(Dispatchers.IO) {
+                    for (uri in uris) {
+                        ensureActive()
+                        try {
+                            if (!importPhoto(app, app.photoInbox, uri, meterId)) undated++
+                            added++
+                        } catch (e: Exception) {
+                            failure = e.message ?: "unbekannter Fehler"
+                        }
+                    }
+                }
+            } finally {
+                // Auch wenn der Bildschirm vorher verlassen wurde: was im Eingang liegt, wird hochgeladen
+                if (added > 0) PhotoWorker.enqueue(app)
+            }
+            busy = false
+            if (added > 0) {
+                val what = if (added == 1) "1 Bild im Eingang" else "$added Bilder im Eingang"
+                val hint = if (undated > 0) " – Aufnahmezeit unbekannt, bitte Datum prüfen" else " – wird im Hintergrund erkannt"
+                Toast.makeText(context, what + hint, Toast.LENGTH_LONG).show()
+            }
+            if (failure == null) onQueued() else error = "${uris.size - added} von ${uris.size} Bildern nicht übernommen: $failure"
         }
     }
     LaunchedEffect(torch) { controller.enableTorch(torch) }
@@ -203,6 +244,13 @@ fun CaptureScreen(
                 ) {
                     if (busy) CircularProgressIndicator(Modifier.size(28.dp)) else Box(Modifier.size(60.dp).background(Color.White, CircleShape))
                 }
+            }
+            TextButton(
+                onClick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                enabled = !busy,
+            ) {
+                Icon(Icons.Outlined.PhotoLibrary, null, tint = Color.White)
+                Text("  Aus Fotos wählen", color = Color.White)
             }
             TextButton(onClick = { viewModel.startManual(meterId); onManual() }, enabled = !busy) {
                 Icon(Icons.Outlined.Keyboard, null, tint = Color.White)

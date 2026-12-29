@@ -194,6 +194,43 @@ export function valueAt(points: Point[], t: number, extrapolate = false, absence
   return { v: a.v + f * (b.v - a.v), kind: 'interpolated', gap: b.t - a.t, near: Math.min(t - a.t, b.t - t) };
 }
 
+/** Zeitraum zwischen zwei Ablesungen mit dem gemessenen Verbrauch */
+export interface ReadingInterval {
+  from: number;
+  to: number;
+  /** Verbrauch pro Tag, alle Zählwerke zusammen */
+  perDay: number;
+  /** Verbrauch pro Tag je Zählwerk */
+  registers: Record<string, number>;
+  /** Anteil des Zeitraums, der in einer Abwesenheit lag (0–1) */
+  awayShare: number;
+}
+
+/**
+ * Zeiträume zwischen den Ablesungen, die alle Zählwerke gemeinsam haben, älteste zuerst.
+ * Ablesungen im Abstand von weniger als 12 Stunden zählen nicht als eigener Zeitraum – dafür
+ * sind die Zählwerke zu grob.
+ */
+export function readingIntervals(series: Record<string, Point[]>, absences: AbsenceInput[] = [], now = Date.now()): ReadingInterval[] {
+  const ids = Object.keys(series);
+  if (ids.length === 0) return [];
+  // Bei einem Gerätewechsel gibt es denselben Zeitpunkt doppelt; der letzte Punkt gilt.
+  const maps = ids.map((id) => new Map(series[id].map((p) => [p.t, p.v])));
+  const times = [...maps[0].keys()].filter((t) => maps.every((m) => m.has(t))).sort((a, b) => a - b);
+  const out: ReadingInterval[] = [];
+  let from = times[0];
+  for (const to of times.slice(1)) {
+    if (to - from < DAY / 2) continue;
+    const days = (to - from) / DAY;
+    const registers: Record<string, number> = {};
+    ids.forEach((id, i) => (registers[id] = (maps[i].get(to)! - maps[i].get(from)!) / days));
+    const away = absences.reduce((s, a) => s + Math.max(0, Math.min(to, absenceEnd(a, now)) - Math.max(from, a.from)), 0);
+    out.push({ from, to, perDay: Object.values(registers).reduce((a, b) => a + b, 0), registers, awayShare: Math.min(1, away / (to - from)) });
+    from = to;
+  }
+  return out;
+}
+
 export interface UsageOptions {
   /** Über die letzte Ablesung hinaus hochrechnen */
   extrapolate?: boolean;

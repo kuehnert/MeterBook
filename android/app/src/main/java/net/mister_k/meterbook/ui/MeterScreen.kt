@@ -42,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import net.mister_k.meterbook.MeterBookApp
+import net.mister_k.meterbook.data.InsightState
 import net.mister_k.meterbook.data.Meter
 import net.mister_k.meterbook.data.ReadingGroup
 import net.mister_k.meterbook.data.SeriesBucket
@@ -64,6 +65,7 @@ fun MeterScreen(app: MeterBookApp, meterId: String, onBack: () -> Unit, onCaptur
     var buckets by remember { mutableStateOf<List<SeriesBucket>>(emptyList()) }
     var readings by remember { mutableStateOf<List<ReadingGroup>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
+    var insights by remember { mutableStateOf<InsightState?>(null) }
     var showAll by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf<String?>(null) }
 
@@ -83,6 +85,7 @@ fun MeterScreen(app: MeterBookApp, meterId: String, onBack: () -> Unit, onCaptur
         }
     }
     LaunchedEffect(Unit) { runCatching { readings = app.api.readings(meterId) } }
+    LaunchedEffect(Unit) { runCatching { insights = app.api.insights() } }
 
     Scaffold(
         topBar = {
@@ -122,6 +125,7 @@ fun MeterScreen(app: MeterBookApp, meterId: String, onBack: () -> Unit, onCaptur
                     }
                 }
             }
+            insights?.let { item { InsightsCard(it, meterId) } }
             if (buckets.isNotEmpty()) item { RecentTable(buckets.takeLast(10).reversed(), meter, options.firstOrNull { it.first == granularity }?.second ?: "") }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {

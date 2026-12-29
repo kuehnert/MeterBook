@@ -28,6 +28,7 @@ model User {
   refreshTokens RefreshToken[]
   authTokens    AuthToken[]
   absences      Absence[]
+  insightReport InsightReport?
   /// Erinnerung ans Ablesen: OFF | WEEKLY (montags 9 Uhr) | MONTHLY (am 1. um 9 Uhr)
   reminderInterval  String    @default("OFF")
   /// Erinnerung zusätzlich per E-Mail (eine Mail je Erinnerung)
@@ -51,6 +52,21 @@ model Absence {
   user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, startAt])
+}
+
+/// KI-Einschätzung des Verbrauchs: je Nutzer die jüngste, wird nach neuen Ablesungen neu erstellt
+model InsightReport {
+  userId      String    @id
+  /// PENDING | DONE | FAILED
+  status      String
+  /// Geplanter Beginn; verschiebt sich mit jeder weiteren Ablesung
+  dueAt       DateTime
+  generatedAt DateTime?
+  /// JSON (InsightContent) der jüngsten fertigen Einschätzung
+  content     String?
+  model       String?
+  error       String?
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 /// Einmal-Links per E-Mail: Einladung (Passwort festlegen) und Passwort zurücksetzen

@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, Post, Put } from '@nestjs/common';
 import { IsDateString, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { AuthUser, CurrentUser } from '../auth/decorators';
+import { InsightsService } from '../insights/insights.service';
 import { PrismaService } from '../prisma.service';
 
 class AbsenceDto {
@@ -19,7 +20,10 @@ class AbsenceDto {
 /** Abwesenheiten gelten für alle Zähler des Nutzers. */
 @Controller('me/absences')
 export class AbsencesController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly insights: InsightsService,
+  ) {}
 
   @Get()
   list(@CurrentUser() u: AuthUser) {
@@ -33,6 +37,7 @@ export class AbsencesController {
   @Post()
   async create(@CurrentUser() u: AuthUser, @Body() dto: AbsenceDto) {
     await this.prisma.absence.create({ data: { ...(await this.check(u.id, dto)), userId: u.id } });
+    await this.insights.schedule(u.id);
     return this.list(u);
   }
 
@@ -40,6 +45,7 @@ export class AbsencesController {
   async update(@CurrentUser() u: AuthUser, @Param('id') id: string, @Body() dto: AbsenceDto) {
     await this.find(u.id, id);
     await this.prisma.absence.update({ where: { id }, data: await this.check(u.id, dto, id) });
+    await this.insights.schedule(u.id);
     return this.list(u);
   }
 
@@ -48,6 +54,7 @@ export class AbsencesController {
   async remove(@CurrentUser() u: AuthUser, @Param('id') id: string) {
     await this.find(u.id, id);
     await this.prisma.absence.delete({ where: { id } });
+    await this.insights.schedule(u.id);
   }
 
   private async find(userId: string, id: string) {
