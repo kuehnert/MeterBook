@@ -12,6 +12,7 @@ import {
   checkReading,
   consumption,
   costs,
+  readingIntervals,
   valueAt,
 } from '../src/stats/analytics.ts';
 
@@ -211,4 +212,24 @@ test('Plausibilität: niedriger Verbrauch ist bei Abwesenheit kein Fehler, hoher
   // 100 in 8 Tagen: sonst unauffällig, bei Abwesenheit (erwartet rund 32) zu viel
   assert.equal(checkReading(pts, at, 340, 'kWh').length, 0);
   assert.equal(checkReading(pts, at, 340, 'kWh', away('2026-12-28T00:00'))[0].code, 'HIGH_USAGE');
+});
+
+test('Zeiträume zwischen Ablesungen: je Zählwerk, mit Abwesenheitsanteil, ohne Kurzabstände', () => {
+  const ht = [
+    { t: t('2026-12-01T00:00'), v: 100 },
+    { t: t('2026-12-01T03:00'), v: 101 },
+    { t: t('2026-12-11T00:00'), v: 200 },
+    { t: t('2026-12-15T00:00'), v: 208 },
+  ];
+  // Ohne den 15.12.: dieser Termin hat nicht alle Zählwerke
+  const nt = ht.slice(0, 3).map((p) => ({ t: p.t, v: p.v / 2 }));
+  const away = [{ from: t('2026-12-06T00:00'), to: null, expectedPercent: 50 }];
+  const res = readingIntervals({ ht, nt }, away, t('2026-12-20T12:00'));
+  assert.equal(res.length, 1);
+  assert.equal(res[0].registers.ht, 10);
+  assert.equal(res[0].registers.nt, 5);
+  assert.equal(res[0].perDay, 15);
+  assert.equal(res[0].awayShare, 0.5);
+  assert.equal(readingIntervals({ ht }, away, t('2026-12-20T12:00'))[1].awayShare, 1);
+  assert.deepEqual(readingIntervals({ ht: [], nt }), []);
 });

@@ -228,3 +228,24 @@ export interface InboxItem {
   /** schon auf die Ziffern zugeschnitten */
   cropped: boolean;
 }
+
+export type InsightKind = 'absence' | 'baseline' | 'usage' | 'comparison' | 'cost' | 'tip';
+
+export interface InsightItem {
+  /** null = betrifft mehrere Zähler */
+  meterId: string | null;
+  kind: InsightKind;
+  notable: boolean;
+  title: string;
+  text: string;
+}
+
+/** KI-Einschätzung des Verbrauchs, wird nach neuen Ablesungen im Hintergrund erstellt */
+export interface InsightState {
+  enabled: boolean;
+  /** NONE | PENDING | DONE | FAILED */
+  status: string;
+  generatedAt: string | null;
+  error: string | null;
+  content: { summary: string; items: InsightItem[] } | null;
+}

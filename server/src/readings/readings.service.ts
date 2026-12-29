@@ -14,6 +14,7 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { num, truncate } from '../common/util';
+import { InsightsService } from '../insights/insights.service';
 import { MetersService } from '../meters/meters.service';
 import { PrismaService } from '../prisma.service';
 import { PlausibilityWarning, checkReading } from '../stats/analytics';
@@ -71,6 +72,7 @@ export class ReadingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly meters: MetersService,
+    private readonly insights: InsightsService,
   ) {}
 
   /** Ablesungen eines Zählers, zusammengefasst nach Zeitpunkt (eine Zeile pro Ablesetermin). */
@@ -166,6 +168,7 @@ export class ReadingsService {
         else await tx.reading.create({ data: { ...data, registerId: v.registerId, readAt } });
       }
     });
+    await this.insights.schedule(userId);
     return { warnings };
   }
 
@@ -177,5 +180,6 @@ export class ReadingsService {
       where: { registerId: { in: meter.registers.map((r) => r.id) }, readAt: d },
     });
     if (res.count === 0) throw new NotFoundException('Ablesung nicht gefunden');
+    await this.insights.schedule(userId);
   }
 }

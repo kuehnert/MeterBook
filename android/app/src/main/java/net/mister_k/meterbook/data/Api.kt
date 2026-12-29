@@ -121,6 +121,8 @@ class Api(private val session: Session) {
     }
 
     suspend fun overview(): List<Overview> = get("/stats/overview")
+    /** Fehlt bei Servern vor 0.5.0 (dann ApiException 404) */
+    suspend fun insights(): InsightState = get("/insights")
     suspend fun meters(): List<Meter> = get("/meters")
     suspend fun meter(id: String): Meter = get("/meters/$id")
     suspend fun readings(meterId: String): List<ReadingGroup> = get("/meters/$meterId/readings")

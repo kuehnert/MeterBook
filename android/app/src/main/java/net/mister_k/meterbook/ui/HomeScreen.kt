@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import net.mister_k.meterbook.BuildConfig
 import net.mister_k.meterbook.MeterBookApp
+import net.mister_k.meterbook.data.InsightState
 import net.mister_k.meterbook.data.Overview
 import net.mister_k.meterbook.update.UpdateState
 import net.mister_k.meterbook.work.SyncWorker
@@ -72,6 +73,7 @@ fun HomeScreen(
     val localPhotos by app.photoInbox.local.collectAsStateWithLifecycle()
     val serverPhotos by app.photoInbox.server.collectAsStateWithLifecycle()
     var items by remember { mutableStateOf(app.repo.cachedOverview() ?: emptyList()) }
+    var insights by remember { mutableStateOf<InsightState?>(null) }
     var env by remember { mutableStateOf<String?>(null) }
     var offline by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
@@ -87,6 +89,7 @@ fun HomeScreen(
                 items = list
                 offline = cached
                 error = null
+                if (!cached) runCatching { insights = app.api.insights() }
                 if (!cached && pending.isNotEmpty()) SyncWorker.enqueue(app)
             } catch (e: Exception) {
                 error = e.message
@@ -187,6 +190,10 @@ fun HomeScreen(
                 }
                 items(items, key = { it.meter.id }) { o ->
                     MeterCard(o, onCapture = { onCapture(o.meter.id) }, onOpen = { onOpenMeter(o.meter.id) })
+                }
+                // Unter den Karten, damit alle Zähler ohne Scrollen sichtbar bleiben
+                insights?.let { s ->
+                    item { InsightsCard(s, meterName = { id -> items.firstOrNull { it.meter.id == id }?.meter?.name }) }
                 }
             }
         }

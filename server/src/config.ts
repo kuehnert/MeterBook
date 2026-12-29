@@ -17,6 +17,8 @@ export const config = {
   /** Nur zum Testen ohne API-Schlüssel: simulierte Erkennung (nie in der Produktion setzen) */
   ocrFake: process.env.OCR_FAKE === '1',
   ocrModel: process.env.OCR_MODEL || 'claude-opus-5-5',
+  /** Modell für die KI-Einschätzung des Verbrauchs; „off“ schaltet sie ab */
+  insightsModel: process.env.INSIGHTS_MODEL || 'claude-opus-5-6',
   /** Name der Umgebung, wird im Web und in der App angezeigt (z. B. "dev"); leer = Produktion */
   envName: process.env.MB_ENV ?? '',
   backup: {

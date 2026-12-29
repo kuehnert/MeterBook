@@ -4,6 +4,7 @@
 Zählerstände per Foto erfassen, Verbrauch und Kosten auswerten. Selbst gehostet.
 
 - **Android-App** – Zähler fotografieren, der Stand wird automatisch erkannt (Claude), du bestätigst. Funktioniert auch ohne Netz, z. B. im Keller: die Ablesung wird gesendet, sobald wieder Verbindung besteht. Erinnert wöchentlich oder monatlich ans Ablesen.
+- **KI-Einschätzung** – nach neuen Ablesungen ordnet Claude den Verbrauch ein: Grundverbrauch bei Abwesenheit, aktuelles Nutzungsverhalten, Auffälligkeiten (App und Web).
 - **Web-Frontend** – Zähler, Zählwerke (z. B. HT/NT), Tarife mit Gültigkeitszeiträumen, Abschläge, Gerätewechsel, Diagramme, Abrechnungsperioden, PDF-Jahresbericht, Excel-Export, Import alter Ablesungen, Nutzerverwaltung.
 - **Server** – NestJS + SQLite in einem Docker-Container, mehrere Nutzer mit getrennten Daten.
 
@@ -19,7 +20,7 @@ android/  Android-App (Kotlin, Jetpack Compose)
 2. `.env.example` nach `.env` kopieren und ausfüllen:
    - `JWT_SECRET` – zufällige Zeichenkette, z. B. `openssl rand -hex 32`
    - `ADMIN_EMAIL`, `ADMIN_PASSWORD` – erster Administrator (nur beim allerersten Start)
-   - `ANTHROPIC_API_KEY` – für die automatische Erkennung (leer = aus)
+   - `ANTHROPIC_API_KEY` – für die automatische Erkennung und die KI-Einschätzung (leer = beides aus)
    - optional `BACKUP_TOKEN`, `BACKUP_INTERVAL_HOURS`, `PHOTO_RETENTION_DAYS` – siehe [Sicherung](#sicherung) und [Fotos](#fotos)
 3. Starten:
    ```bash
@@ -107,11 +108,21 @@ Jeder Nutzer kann unter **Einstellungen → Meine Daten** alle eigenen Daten als
 
 **Eingang:** Fotos landen sofort im Eingang, die Erkennung läuft auf dem Server im Hintergrund – man kann mehrere Zähler direkt nacheinander fotografieren. Die Android-App lädt Fotos auch später hoch, wenn gerade kein Netz da ist, und meldet per Benachrichtigung, sobald Ergebnisse zum Prüfen bereitliegen. Im Eingang (App und Web) prüft man ein Foto nach dem anderen und speichert die Ablesung oder verwirft das Foto.
 
+**Fertige Bilder:** Statt zu fotografieren lassen sich in App und Web über **Aus Fotos wählen** vorhandene Bilder in den Eingang legen, auch mehrere auf einmal. Als Ablesezeit gilt die Aufnahmezeit aus dem Bild (EXIF), sonst das Datum aus der Mediathek.
+
 **Zuschnitt:** Beim Speichern wird das Foto auf den Bereich mit den Ziffern (plus Rand) zugeschnitten, der Rest des Bildes wird verworfen – die Vorschau beim Prüfen zeigt genau diesen Ausschnitt. Mit „Ganzes Foto behalten“ bleibt es vollständig. Ältere, bestätigte Fotos lassen sich unter **Sicherung → Fotos zuschneiden** oder per `docker exec meterbook node dist/cli.js photos-crop` nachträglich zuschneiden (vorher wird automatisch gesichert); Fotos ohne bekannte Ziffernlage bleiben unverändert.
 
 **Aufbewahrung:** Fotos werden nach `PHOTO_RETENTION_DAYS` Tagen gelöscht (Standard 400, `0` = nie); die Ablesungen mit Wert und Erkennungsergebnis bleiben. 400 Tage decken eine ganze Abrechnungsperiode plus die Zeit bis zur Jahresabrechnung ab. Fotos im Eingang, die nie einem Zähler zugeordnet wurden, verschwinden nach 30 Tagen.
 
 **Testen ohne API-Schlüssel:** `OCR_FAKE=1` simuliert die Erkennung (nur für die Entwicklung, nie in der Produktion).
+
+## KI-Einschätzung
+
+Zwei Minuten nach der letzten neuen, geänderten oder gelöschten Ablesung (oder Abwesenheit) erstellt der Server im Hintergrund eine gemeinsame Einschätzung für alle Zähler des Nutzers. Sie steht auf der Übersicht und beim jeweiligen Zähler; auf der Übersicht im Web lässt sie sich auch von Hand neu erstellen.
+
+- Der Server rechnet, Claude deutet nur: An die Anthropic-API gehen die Verbräuche zwischen den Ablesungen, Monatswerte, Abrechnung, Preise, Abwesenheiten sowie Name, Ort und **Notizen** der Zähler – keine E-Mail-Adresse, kein Nutzername, keine Zählernummer.
+- In den Notizen eines Zählers (*Einstellungen* des Zählers) helfen Angaben wie „Im Urlaub laufen Kühlschrank und Mini-PC weiter“ oder „Heizung bei Abwesenheit auf 16 Grad“.
+- `INSIGHTS_MODEL` wählt das Modell (Standard `claude-opus-5-6`), `off` schaltet die Funktion ab.
 
 ## E-Mail und Erinnerungen
 

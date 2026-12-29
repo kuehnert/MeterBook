@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import dayjs from 'dayjs';
 import { useState } from 'react';
 import { Bar, CartesianGrid, Cell, ComposedChart, Legend, Line, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import { MeterInsights } from '../../components/Insights';
 import { get } from '../../lib/api';
 import { date, eur, lastDay, num, shortWeek, usage } from '../../lib/format';
 import { type MonthSlot, monthAxisLabels, periodStarts } from '../../lib/monthAxis';
@@ -204,6 +205,8 @@ export function ChartTab({ meter }: { meter: Meter }) {
           </Text>
         )}
       </Card>
+
+      <MeterInsights meter={meter} />
 
       {buckets.length > 0 && <RecentTable buckets={buckets} meter={meter} granularity={granularity} hasCost={hasCost} />}
     </Stack>
